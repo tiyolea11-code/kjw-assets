@@ -1,0 +1,2015 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>KJW 자산관리</title>
+
+<!-- ── PWA 기본 메타 ── -->
+<meta name="application-name" content="KJW 자산관리">
+<meta name="description" content="KJW 개인 자산관리 앱">
+<meta name="theme-color" content="#0a0c10">
+<meta name="background-color" content="#0a0c10">
+
+<!-- ── iOS PWA 전체화면 설정 ── -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KJW 자산관리">
+<meta name="mobile-web-app-capable" content="yes">
+
+<!-- ── iOS 아이콘 (인라인 SVG → base64) ── -->
+<link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxOTIgMTkyIj48cmVjdCB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgcng9IjQwIiBmaWxsPSIjMGEwYzEwIi8+PHRleHQgeD0iOTYiIHk9IjExNiIgZm9udC1mYW1pbHk9InNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iODAiIGZvbnQtd2VpZ2h0PSI3MDAiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiM0ZjhmZmYiPks8L3RleHQ+PC9zdmc+">
+
+<!-- ── PWA 매니페스트 (인라인) ── -->
+<script>
+(function(){
+  const manifest = {
+    name: 'KJW 자산관리',
+    short_name: 'KJW 자산',
+    description: 'KJW 개인 자산관리 앱',
+    start_url: '.',
+    display: 'standalone',
+    orientation: 'portrait',
+    background_color: '#0a0c10',
+    theme_color: '#0a0c10',
+    icons: [
+      {
+        src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%230a0c10'/%3E%3Ctext x='96' y='116' font-family='sans-serif' font-size='80' font-weight='700' text-anchor='middle' fill='%234f8fff'%3EK%3C/text%3E%3C/svg%3E",
+        sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable'
+      },
+      {
+        src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='100' fill='%230a0c10'/%3E%3Ctext x='256' y='310' font-family='sans-serif' font-size='220' font-weight='700' text-anchor='middle' fill='%234f8fff'%3EK%3C/text%3E%3C/svg%3E",
+        sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable'
+      }
+    ]
+  };
+  const blob = new Blob([JSON.stringify(manifest)], {type:'application/json'});
+  const url  = URL.createObjectURL(blob);
+  const link = document.createElement('link');
+  link.rel   = 'manifest';
+  link.href  = url;
+  document.head.appendChild(link);
+})();
+</script>
+
+<!-- ── Service Worker 등록 (오프라인 캐시) ── -->
+<script>
+if ('serviceWorker' in navigator) {
+  const swCode = `
+    const CACHE = 'kjw-v1';
+    const PRECACHE = ['/'];
+    self.addEventListener('install', e => {
+      e.waitUntil(caches.open(CACHE).then(c => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+    });
+    self.addEventListener('activate', e => {
+      e.waitUntil(clients.claim());
+    });
+    self.addEventListener('fetch', e => {
+      if (e.request.method !== 'GET') return;
+      e.respondWith(
+        fetch(e.request).catch(() => caches.match(e.request))
+      );
+    });
+  `;
+  const swBlob = new Blob([swCode], {type:'application/javascript'});
+  const swUrl  = URL.createObjectURL(swBlob);
+  navigator.serviceWorker.register(swUrl).catch(() => {});
+}
+</script>
+
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root{
+  --bg:#0a0c10;--bg2:#111318;--bg3:#181b24;--bg4:#1e2130;
+  --border:rgba(255,255,255,0.06);--border2:rgba(255,255,255,0.13);
+  --text:#e2e6f3;--text2:#818aaa;--text3:#464f6e;
+  --accent:#4f8fff;--green:#1ec97a;--red:#f55050;
+  --gold:#f0b429;--purple:#a78bfa;--teal:#2dd4bf;--pink:#f472b6;
+  --r:10px;--r2:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Noto Sans KR',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;font-size:13px}
+.nav{position:sticky;top:0;z-index:200;background:rgba(10,12,16,0.97);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);padding:0 20px;display:flex;align-items:center;gap:3px;flex-wrap:wrap;min-height:46px}
+.nav-brand{font-size:14px;font-weight:700;padding:12px 16px 12px 0;border-right:1px solid var(--border);margin-right:4px;flex-shrink:0;letter-spacing:-.02em;white-space:nowrap}
+.nav-brand span{color:var(--accent)}
+.tab-btn{padding:7px 12px;border:none;background:none;cursor:pointer;color:var(--text3);font-family:inherit;font-size:12.5px;font-weight:500;border-radius:var(--r);transition:all .15s;white-space:nowrap}
+.tab-btn:hover{color:var(--text2);background:rgba(255,255,255,0.04)}
+.tab-btn.on{color:var(--accent);background:rgba(79,143,255,0.1)}
+.nav-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-shrink:0}
+.nav-date{font-size:10px;color:var(--text3);font-family:'DM Mono',monospace}
+.page{display:none;padding:18px 20px;max-width:1200px;margin:0 auto}
+.page.on{display:block;animation:fi .2s ease}
+@keyframes fi{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.krow{display:grid;gap:9px;margin-bottom:14px}
+.kcard{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r2);padding:13px 15px;position:relative;overflow:hidden;transition:border-color .2s}
+.kcard:hover{border-color:var(--border2)}
+.kcard::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;border-radius:2px 2px 0 0}
+.kcard.cb::before{background:linear-gradient(90deg,var(--accent),transparent)}
+.kcard.cg::before{background:linear-gradient(90deg,var(--green),transparent)}
+.kcard.co::before{background:linear-gradient(90deg,var(--gold),transparent)}
+.kcard.cp::before{background:linear-gradient(90deg,var(--purple),transparent)}
+.kcard.cr::before{background:linear-gradient(90deg,var(--red),transparent)}
+.kcard.ct::before{background:linear-gradient(90deg,var(--teal),transparent)}
+.klbl{font-size:9.5px;color:var(--text3);margin-bottom:4px;letter-spacing:.05em;text-transform:uppercase}
+.kval{font-size:18px;font-weight:700;color:var(--text);letter-spacing:-.03em;font-family:'DM Mono',monospace;line-height:1.2}
+.ksub{font-size:10px;color:var(--text3);margin-top:2px}
+.kdelta{font-size:10.5px;margin-top:3px;font-family:'DM Mono',monospace;display:flex;align-items:center;gap:3px}
+.kdelta.up{color:var(--green)} .kdelta.dn{color:var(--red)} .kdelta.nc{color:var(--text3)}
+.up{color:var(--green)!important} .dn{color:var(--red)!important}
+.card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r2);padding:15px 17px}
+.ctit{font-size:11.5px;font-weight:600;color:var(--text2);margin-bottom:11px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:11px;margin-bottom:11px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:14px}
+.g5{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin-bottom:14px}
+.mb11{margin-bottom:11px}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{text-align:left;padding:7px 9px;color:var(--text3);font-weight:500;font-size:10px;border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.tbl td{padding:7px 9px;border-bottom:1px solid var(--border);color:var(--text);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:none}
+.tbl tbody tr:hover td{background:rgba(255,255,255,0.012)}
+.tbl td.r,.tbl th.r{text-align:right;font-family:'DM Mono',monospace}
+.tscroll{max-height:440px;overflow-y:auto}
+.tscroll::-webkit-scrollbar{width:3px}
+.tscroll::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+.badge{display:inline-flex;align-items:center;font-size:9.5px;padding:2px 6px;border-radius:100px;font-weight:500;white-space:nowrap}
+.bb{background:rgba(79,143,255,0.15);color:#7eb5ff}
+.bg{background:rgba(34,201,126,0.15);color:#4de09a}
+.br{background:rgba(245,80,80,0.15);color:#ff8080}
+.bo{background:rgba(240,180,41,0.15);color:#f5cc6a}
+.bp{background:rgba(167,139,250,0.15);color:#c4adfd}
+.bt{background:rgba(45,212,191,0.15);color:#5ee8d5}
+.bpk{background:rgba(244,114,182,0.15);color:#f9a8d4}
+.bk{background:rgba(139,144,168,0.12);color:#8b90a8}
+.pills{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px}
+.pill{padding:3px 10px;border-radius:100px;border:1px solid var(--border);background:none;cursor:pointer;color:var(--text3);font-size:10.5px;font-family:inherit;transition:all .15s}
+.pill:hover{border-color:var(--border2);color:var(--text2)}
+.pill.on{background:rgba(79,143,255,0.12);border-color:rgba(79,143,255,0.35);color:var(--accent)}
+.srch{background:var(--bg3);border:1px solid var(--border);border-radius:7px;padding:5px 10px;color:var(--text);font-family:inherit;font-size:12px;outline:none;transition:border-color .15s}
+.srch:focus{border-color:rgba(79,143,255,.5)}
+.srch::placeholder{color:var(--text3)}
+.shdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;flex-wrap:wrap;gap:7px}
+.stit{font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.07em}
+.tgrp{display:flex;gap:3px}
+.tgrp button{padding:3px 9px;border-radius:100px;border:1px solid var(--border);background:none;cursor:pointer;color:var(--text3);font-size:10.5px;font-family:inherit;transition:all .15s}
+.tgrp button:hover{border-color:var(--border2);color:var(--text2)}
+.tgrp button.on{background:rgba(79,143,255,0.12);border-color:rgba(79,143,255,0.35);color:var(--accent)}
+.leg{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:7px}
+.li{display:flex;align-items:center;gap:3px;font-size:10.5px;color:var(--text2)}
+.ld{width:6px;height:6px;border-radius:2px;flex-shrink:0}
+#tmMain{width:100%;height:210px;position:relative;overflow:hidden;border-radius:var(--r);background:var(--bg3)}
+.tmcell{position:absolute;border:2px solid var(--bg);border-radius:5px;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;transition:opacity .12s}
+.tmcell:hover{opacity:.82}
+.tmtxt{font-size:9.5px;font-weight:600;color:#fff;text-align:center;padding:0 3px;text-shadow:0 1px 3px rgba(0,0,0,.7);line-height:1.3}
+.tmret{font-size:8.5px;margin-top:1px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.ibar-row{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.ibar-lbl{width:34px;font-size:10.5px;color:var(--text3);font-family:'DM Mono',monospace}
+.ibar-bg{flex:1;background:var(--bg4);border-radius:4px;height:19px;overflow:hidden}
+.ibar-fi{height:100%;border-radius:4px;display:flex;align-items:center;padding-left:7px;font-size:10px;color:rgba(255,255,255,.85);font-weight:500;min-width:2px}
+.ibar-val{width:70px;text-align:right;font-size:10px;font-family:'DM Mono',monospace;color:var(--text2)}
+.rbar{display:flex;align-items:center;gap:4px;justify-content:flex-end}
+.rbg{width:44px;height:4px;border-radius:100px;background:var(--bg4)}
+.rfi{height:4px;border-radius:100px}
+.acc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:13px}
+.acard{background:var(--bg2);border:1px solid var(--border);border-radius:var(--r2);padding:11px 13px;cursor:pointer;transition:all .17s}
+.acard:hover{border-color:var(--border2);transform:translateY(-1px)}
+.acard.sel{border-color:var(--accent);background:rgba(79,143,255,0.06)}
+.aname{font-size:9.5px;color:var(--text3);margin-bottom:4px;font-weight:500}
+.aeval{font-size:14px;font-weight:700;font-family:'DM Mono',monospace;line-height:1.2}
+.aret{font-size:10px;margin-top:2px;font-family:'DM Mono',monospace}
+.adetail{background:rgba(79,143,255,0.035);border:1px solid rgba(79,143,255,0.18);border-radius:var(--r2);padding:14px;margin-bottom:13px;display:none}
+.adetail.show{display:block;animation:fi .2s ease}
+.asgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-bottom:12px}
+.astat{background:var(--bg3);border-radius:var(--r);padding:9px 11px}
+.aslbl{font-size:9px;color:var(--text3);margin-bottom:3px;text-transform:uppercase;letter-spacing:.03em}
+.asval{font-size:13px;font-weight:700;font-family:'DM Mono',monospace}
+.sum-bar{background:rgba(79,143,255,0.06);border:1px solid rgba(79,143,255,0.14);border-radius:var(--r);padding:9px 13px;margin-bottom:9px;display:flex;gap:18px;flex-wrap:wrap;align-items:center}
+.sum-item{display:flex;flex-direction:column;gap:1px}
+.sum-lbl{font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.04em}
+.sum-val{font-size:12.5px;font-weight:700;font-family:'DM Mono',monospace}
+.dtog-row{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:9px}
+.dtog{padding:3px 9px;border-radius:100px;border:1px solid var(--border);background:none;cursor:pointer;color:var(--text3);font-size:10px;font-family:inherit;transition:all .15s;display:flex;align-items:center;gap:3px}
+.dtog .dot{width:5px;height:5px;border-radius:50%;flex-shrink:0}
+.dtog.on{color:var(--text);border-color:var(--border2)}
+
+/* GS Status */
+.gs-status-bar{display:flex;align-items:center;gap:7px;padding:7px 11px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);margin-bottom:13px;font-size:11px;color:var(--text2)}
+.gs-dot{width:7px;height:7px;border-radius:50%;background:var(--text3);flex-shrink:0}
+.gs-dot.live{background:var(--green);box-shadow:0 0 6px var(--green)}
+.gs-dot.loading{background:var(--gold);animation:pulse 1s infinite}
+.gs-dot.err{background:var(--red)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* Index table */
+.idx-row{display:flex;align-items:center;padding:5px 0;border-bottom:1px solid var(--border);gap:8px}
+.idx-row:last-child{border-bottom:none}
+.idx-nm{flex:1;font-size:11.5px;color:var(--text2)}
+.idx-val{font-family:'DM Mono',monospace;font-size:12px;color:var(--text);min-width:80px;text-align:right}
+.idx-chg{font-family:'DM Mono',monospace;font-size:11px;min-width:90px;text-align:right}
+
+@media(max-width:900px){
+  .g5,.g4{grid-template-columns:repeat(2,1fr)}
+  .g3,.g2{grid-template-columns:1fr}
+  .acc-grid{grid-template-columns:repeat(2,1fr)}
+  .asgrid{grid-template-columns:repeat(2,1fr)}
+}
+
+/* ── 모바일 PWA 전용 스타일 ── */
+@supports(padding-top: env(safe-area-inset-top)) {
+  body { padding-top: env(safe-area-inset-top); }
+  .nav { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+  .bottom-nav { padding-bottom: env(safe-area-inset-bottom); }
+}
+
+/* 모바일 하단 탭바 */
+.bottom-nav{
+  display:none;
+  position:fixed;bottom:0;left:0;right:0;z-index:300;
+  background:rgba(10,12,16,0.97);backdrop-filter:blur(16px);
+  border-top:1px solid var(--border);
+  flex-direction:row;justify-content:space-around;align-items:center;
+  padding:8px 0 4px;
+}
+.bnav-btn{
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  background:none;border:none;cursor:pointer;color:var(--text3);
+  font-family:inherit;font-size:9.5px;font-weight:500;
+  padding:4px 12px;border-radius:8px;transition:color .15s;flex:1;
+}
+.bnav-btn .icon{font-size:20px;line-height:1}
+.bnav-btn.on{color:var(--accent)}
+.bnav-btn.on .icon{filter:drop-shadow(0 0 4px rgba(79,143,255,.5))}
+
+/* 모바일일 때 상단 탭 숨기고 하단 탭 표시 */
+@media(max-width:600px){
+  .nav .tab-btn{display:none}
+  .nav-brand{border-right:none}
+  .bottom-nav{display:flex}
+  .page{padding:14px 14px 80px} /* 하단 탭바 공간 확보 */
+  .kval{font-size:15px}
+  .acard{padding:9px 10px}
+  .aeval{font-size:12px}
+}
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-brand">KJW <span>자산관리</span> <span style="font-size:9px;color:var(--text3);font-weight:400">v4</span></div>
+  <button class="tab-btn on" onclick="goTab('db',this)">대시보드</button>
+  <button class="tab-btn" onclick="goTab('hd',this)">보유종목</button>
+  <button class="tab-btn" onclick="goTab('dv',this)">배당</button>
+  <button class="tab-btn" onclick="goTab('iv',this)">투자내역</button>
+  <div class="nav-right">
+    <div class="nav-date" id="navDate"></div>
+  </div>
+</nav>
+
+<!-- ── 모바일 하단 탭바 ── -->
+<div class="bottom-nav" id="bottomNav">
+  <button class="bnav-btn on" id="bn-db" onclick="goTabMobile('db',this)">
+    <span class="icon">📊</span>대시보드
+  </button>
+  <button class="bnav-btn" id="bn-hd" onclick="goTabMobile('hd',this)">
+    <span class="icon">📋</span>보유종목
+  </button>
+  <button class="bnav-btn" id="bn-dv" onclick="goTabMobile('dv',this)">
+    <span class="icon">💰</span>배당
+  </button>
+  <button class="bnav-btn" id="bn-iv" onclick="goTabMobile('iv',this)">
+    <span class="icon">📈</span>투자내역
+  </button>
+</div>
+
+<!-- ===== DASHBOARD ===== -->
+<div class="page on" id="page-db">
+  <div class="gs-status-bar" id="gsStatusBar">
+    <div class="gs-dot loading" id="gsDot"></div>
+    <span id="gsStatusTxt">구글시트 데이터 로딩 중...</span>
+    <span style="margin-left:auto;font-size:10px;color:var(--text3)" id="gsLastSync"></span>
+    <button onclick="loadGS()" style="padding:3px 10px;border-radius:6px;border:1px solid rgba(79,143,255,0.3);background:rgba(79,143,255,0.07);color:var(--accent);cursor:pointer;font-size:10.5px;font-family:inherit">↻ 새로고침</button>
+  </div>
+
+  <div class="krow g5" id="dbKpiRow">
+    <div class="kcard cb"><div class="klbl">총 평가금액</div><div class="kval" id="kpiEval">—</div><div class="ksub">원</div><div class="kdelta nc" id="kpiEvalDelta">—</div></div>
+    <div class="kcard cg"><div class="klbl">원금 대비 수익률</div><div class="kval" id="kpiRetPrinc">—</div><div class="ksub" id="kpiRetPrincSub">—</div><div class="kdelta nc" id="kpiRetPrincDelta">—</div></div>
+    <div class="kcard co"><div class="klbl">누적 배당 수령</div><div class="kval" id="kpiDiv">—</div><div class="ksub">원환산 합계</div><div class="kdelta nc">—</div></div>
+    <div class="kcard cp"><div class="klbl">매입 대비 수익률</div><div class="kval" id="kpiRetBuy">—</div><div class="ksub" id="kpiRetBuySub">—</div><div class="kdelta nc" id="kpiRetBuyDelta">—</div></div>
+    <div class="kcard cr"><div class="klbl">수익 / 손실 종목</div><div class="kval" id="kpiWinLoss">— / —</div><div class="ksub">수익 / 손실 종목 수</div><div class="kdelta nc">—</div></div>
+  </div>
+
+  <div class="mb11">
+    <div class="card">
+      <div class="ctit">총 평가금액 추이 (History 시트 기준)</div>
+      <div class="leg">
+        <span class="li"><span class="ld" style="background:#4f8fff"></span>총 평가금액</span>
+        <span class="li"><span class="ld" style="background:rgba(139,144,168,.5)"></span>총 매입금액</span>
+        <span class="li"><span class="ld" style="background:rgba(245,80,80,.4)"></span>투자원금</span>
+      </div>
+      <div style="position:relative;height:190px"><canvas id="cMain"></canvas></div>
+    </div>
+  </div>
+
+  <div class="g3 mb11">
+    <div class="card">
+      <div class="ctit">계좌별 자산 비중</div>
+      <div style="position:relative;height:200px"><canvas id="cDonut"></canvas></div>
+    </div>
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:9px">
+        <div class="ctit" style="margin-bottom:0">계좌별 수익률 비교</div>
+        <div class="tgrp">
+          <button class="on" onclick="buildBrRet('원금',this)">원금대비</button>
+          <button onclick="buildBrRet('매입',this)">매입대비</button>
+        </div>
+      </div>
+      <div style="position:relative;height:185px"><canvas id="cBrRet"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="ctit">수익률 추이</div>
+      <div style="position:relative;height:75px;margin-bottom:9px"><canvas id="cRet"></canvas></div>
+      <div class="ctit">연도별 수익률</div>
+      <div id="yrCards" style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px"></div>
+    </div>
+  </div>
+
+  <div class="g2">
+    <div class="card">
+      <div class="ctit">월별 배당금 (최근 12개월)</div>
+      <div style="position:relative;height:145px"><canvas id="cDivSm"></canvas></div>
+    </div>
+    <div class="card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div class="ctit" style="margin-bottom:0">시장 지수 (Portfolio 시트)</div>
+        <button onclick="loadGS()" style="padding:3px 8px;border-radius:5px;border:1px solid var(--border);background:none;color:var(--text3);cursor:pointer;font-size:10px">↻ 새로고침</button>
+      </div>
+      <div id="mktTable"><div style="color:var(--text3);font-size:11px">데이터 로딩 중...</div></div>
+      <div style="font-size:9.5px;color:var(--text3);margin-top:7px" id="mktTime"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== HOLDINGS ===== -->
+<div class="page" id="page-hd">
+  <div class="krow g4">
+    <div class="kcard cb"><div class="klbl">총 평가금액</div><div class="kval" id="hdTotalEval">—</div><div class="ksub">원</div></div>
+    <div class="kcard cg"><div class="klbl">수익 종목</div><div class="kval up" id="hdProfitCnt">—</div><div class="ksub">수익률 플러스</div></div>
+    <div class="kcard cr"><div class="klbl">손실 종목</div><div class="kval dn" id="hdLossCnt">—</div><div class="ksub">수익률 마이너스</div></div>
+    <div class="kcard co"><div class="klbl">총 투자원금</div><div class="kval" id="hdTotalPrinc">—</div><div class="ksub">원</div></div>
+  </div>
+
+  <div class="card mb11">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;flex-wrap:wrap;gap:7px">
+      <div class="ctit" style="margin-bottom:0" id="tmTitle">전체 포트폴리오 트리맵</div>
+      <div style="font-size:9.5px;color:var(--text3)">크기=평가금액 · 색상=수익률(🟢+30% 🔵+0% 🟡약손실 🔴손실)</div>
+    </div>
+    <div id="tmMain"></div>
+  </div>
+
+  <div class="shdr"><span class="stit">보유 계좌</span></div>
+  <div class="acc-grid" id="accGrid"></div>
+  <div class="adetail" id="accDetail">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:11px">
+      <span style="font-size:13px;font-weight:600;color:var(--text)" id="adTitle"></span>
+      <button onclick="closeAcc()" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:20px;line-height:1;padding:0 4px">×</button>
+    </div>
+    <div class="asgrid" id="adStats"></div>
+    <div id="adPeriod" style="display:none;background:var(--bg3);border-radius:var(--r);padding:11px 13px;margin-top:4px"></div>
+  </div>
+
+  <div class="shdr" style="margin-top:3px">
+    <span class="stit">전체 보유 종목</span>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text2);cursor:pointer">
+        <input type="checkbox" id="hideZero" onchange="renderHold()" style="accent-color:var(--accent)"> 수량 0 숨김
+      </label>
+      <input class="srch" type="text" placeholder="종목명/코드 검색…" id="hdSrch" oninput="renderHold()" style="width:160px">
+    </div>
+  </div>
+  <div class="pills" id="hdPills"></div>
+  <div class="sum-bar" id="hdSumBar" style="display:none">
+    <div class="sum-item"><div class="sum-lbl">검색 결과</div><div class="sum-val" id="sumCnt">0종목</div></div>
+    <div class="sum-item"><div class="sum-lbl">잔고수량</div><div class="sum-val" id="sumQty">0</div></div>
+    <div class="sum-item"><div class="sum-lbl">평균매입가</div><div class="sum-val" id="sumAvg">0원</div></div>
+    <div class="sum-item"><div class="sum-lbl">평가금액</div><div class="sum-val" id="sumEval">0원</div></div>
+    <div class="sum-item"><div class="sum-lbl">매입금액</div><div class="sum-val" id="sumBuy">0원</div></div>
+    <div class="sum-item"><div class="sum-lbl">평가손익</div><div class="sum-val" id="sumPl">0원</div></div>
+    <div class="sum-item"><div class="sum-lbl">배당합계</div><div class="sum-val" id="sumDiv">0원</div></div>
+    <div class="sum-item"><div class="sum-lbl">가중 수익률</div><div class="sum-val" id="sumRet">0%</div></div>
+  </div>
+  <div class="card" style="padding:0">
+    <div class="tscroll">
+      <table class="tbl">
+        <thead><tr>
+          <th>종목명</th><th>계좌</th><th class="r">수량</th>
+          <th class="r">현재가</th><th class="r">평가금액</th><th class="r">매입금액</th>
+          <th class="r">평가손익</th><th class="r">수익률</th><th class="r">배당금</th>
+        </tr></thead>
+        <tbody id="hdBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ===== DIVIDEND ===== -->
+<div class="page" id="page-dv">
+  <div class="krow g4">
+    <div class="kcard co"><div class="klbl">누적 배당 총액</div><div class="kval" id="dvTotal">—</div><div class="ksub">Dividend 시트 합계</div></div>
+    <div class="kcard cg"><div class="klbl">2025년 배당</div><div class="kval" id="dv2025">—</div><div class="ksub">원</div></div>
+    <div class="kcard cb"><div class="klbl">2024년 배당</div><div class="kval" id="dv2024">—</div><div class="ksub">원</div></div>
+    <div class="kcard cp"><div class="klbl">2026년(현재)</div><div class="kval" id="dv2026">—</div><div class="ksub">원</div></div>
+  </div>
+
+  <div class="card mb11">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:9px;flex-wrap:wrap;gap:7px">
+      <div class="ctit" style="margin-bottom:0">배당금 추이 (계좌별)</div>
+      <div class="tgrp">
+        <button class="on" onclick="setDivView('yr',this)">연도별</button>
+        <button onclick="setDivView('mo',this)">월별</button>
+        <button onclick="setDivView('qr',this)">분기별</button>
+        <button onclick="setDivView('cum',this)">누계</button>
+      </div>
+    </div>
+    <div class="dtog-row" id="divToggles"></div>
+    <div style="position:relative;height:205px"><canvas id="cDivMain"></canvas></div>
+  </div>
+
+  <div class="g2 mb11">
+    <div class="card">
+      <div class="ctit">종목별 누적 배당 TOP 15</div>
+      <div style="position:relative;height:280px"><canvas id="cDivStk"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="ctit">계좌별 배당 비중</div>
+      <div style="position:relative;height:240px"><canvas id="cDivBr"></canvas></div>
+    </div>
+  </div>
+
+  <div class="shdr">
+    <span class="stit">배당 이력 (DIVIDEND 시트)</span>
+    <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+      <input class="srch" type="text" placeholder="종목/계좌 검색…" id="dvSrch" oninput="renderDivTbl()">
+    </div>
+  </div>
+  <div class="pills" id="dvPills"></div>
+  <div class="card" style="padding:0">
+    <div class="tscroll">
+      <table class="tbl">
+        <thead><tr>
+          <th>날짜</th><th>종목명</th><th>계좌</th>
+          <th class="r">금액($)</th><th class="r">금액(￦)</th><th class="r">원환산(원)</th>
+        </tr></thead>
+        <tbody id="dvBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ===== INVEST ===== -->
+<div class="page" id="page-iv">
+  <div class="krow g4">
+    <div class="kcard cb"><div class="klbl">총 순입금 (입금-출금)</div><div class="kval" id="ivNetKpi">—</div><div class="ksub">원 (출금 차감)</div></div>
+    <div class="kcard cg"><div class="klbl">총 입금 합계</div><div class="kval" id="ivTotalKpi">—</div><div class="ksub">원</div></div>
+    <div class="kcard cp"><div class="klbl">총 출금 합계</div><div class="kval dn" id="ivOutKpi">—</div><div class="ksub">원</div></div>
+    <div class="kcard co"><div class="klbl">총 거래 건수</div><div class="kval" id="ivCntKpi">—</div><div class="ksub">건</div></div>
+  </div>
+
+  <div class="g2 mb11">
+    <div class="card">
+      <div class="ctit">연도별 순투자금액 (입금-출금)</div>
+      <div id="yrInvBars"></div>
+      <div class="ctit" style="margin-top:12px">계좌별 누적 순투자 비중</div>
+      <div style="position:relative;height:115px"><canvas id="cInvDnt"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="ctit">계좌별 월별 입출금액</div>
+      <div class="leg" id="invLeg"></div>
+      <div style="position:relative;height:225px"><canvas id="cInvMo"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card mb11">
+    <div class="ctit">계좌별 누적 순입금 추이</div>
+    <div class="leg" id="invAccLeg"></div>
+    <div style="position:relative;height:170px"><canvas id="cInvAcc"></canvas></div>
+  </div>
+
+  <div class="shdr">
+    <span class="stit">투자 내역 (invest money 시트)</span>
+    <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+      <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--text2);cursor:pointer">
+        <input type="checkbox" id="hideNeg" onchange="renderInvTbl()" style="accent-color:var(--accent)"> 출금 숨김
+      </label>
+      <input class="srch" type="text" placeholder="계좌/목적/비고 검색…" id="ivSrch" oninput="renderInvTbl()" style="width:180px">
+    </div>
+  </div>
+  <div class="pills" id="ivPills"></div>
+  <div class="card" style="padding:0">
+    <div class="tscroll">
+      <table class="tbl">
+        <thead><tr>
+          <th>날짜</th><th>계좌</th><th>목적</th>
+          <th class="r">금액(원)</th><th>비고</th>
+        </tr></thead>
+        <tbody id="ivBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════════
+// ── Chart.js 전역 기본값 — 범례 텍스트 색상 ──
+Chart.defaults.plugins.legend.labels.color = '#e2e6f3';
+Chart.defaults.color = '#e2e6f3';
+
+const GS_URL = 'https://script.google.com/macros/s/AKfycbw31fmlQe8rWHnOCS6uzIt6TT4Vz-m5PskIvxcH2gVCtSaXBMP21tqHJhKlXbGA3KFGLg/exec';
+
+const DB_LIST = ['KB증권 연금저축','KB증권 퇴직연금','KB증권 해외투자','키움증권 해외투자','키움증권 국내투자','토스증권 해외투자','카카오페이증권 해외투자'];
+const DC = {'KB증권 연금저축':'#a78bfa','KB증권 퇴직연금':'#f0b429','KB증권 해외투자':'#f472b6','키움증권 해외투자':'#1ec97a','키움증권 국내투자':'#2dd4bf','토스증권 해외투자':'#4f8fff','카카오페이증권 해외투자':'#fb923c'};
+const IBNames = ['KB증권','키움증권','토스증권','카카오페이증권'];
+const IClrs = {'KB증권':'#a78bfa','키움증권':'#1ec97a','토스증권':'#4f8fff','카카오페이증권':'#fb923c'};
+const CLRS = ['#4f8fff','#1ec97a','#a78bfa','#f0b429','#f472b6','#2dd4bf','#f55050','#fb923c','#a3e635','#e879f9','#67e8f9','#fbbf24','#c084fc','#34d399','#60a5fa'];
+
+// ═══════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════
+let STATE = {
+  stockList: [],   // parsed from Stock List sheet
+  dividend: [],    // parsed from Dividend detail rows
+  investMoney: [], // parsed from invest money sheet
+  history: [],     // parsed from History sheet
+  portfolio: {},   // parsed from Portfolio sheet
+};
+
+let hdFilter = '전체';
+let selAcc = null;
+let dvView = 'yr', dvOn = new Set(DB_LIST), dvBkFilter = '전체';
+let ivBkFilter = '전체';
+
+// Chart instances
+let charts = {};
+
+// ═══════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════
+const gc = 'rgba(255,255,255,0.055)';
+const CB = {responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}};
+
+function wonM(v) {
+  v = Math.round(v);
+  if (Math.abs(v) >= 100000000) return (v/100000000).toFixed(2)+'억';
+  const m = Math.round(v/10000);
+  return m.toLocaleString()+'만';
+}
+// KPI 전용 — 억+만원 단위 (예: 1억 1,132만)
+function wonKpi(v) {
+  v = Math.round(v);
+  const uk = Math.floor(Math.abs(v) / 100000000);
+  const mk = Math.round((Math.abs(v) % 100000000) / 10000);
+  const sign = v < 0 ? '-' : '';
+  if (uk > 0 && mk > 0) return `${sign}${uk.toLocaleString()}억 ${mk.toLocaleString()}만`;
+  if (uk > 0)           return `${sign}${uk.toLocaleString()}억`;
+  return `${sign}${mk.toLocaleString()}만`;
+}
+function f(v) { return Math.round(v).toLocaleString(); }
+function pct(v) { return (v>=0?'+':'')+(v*100).toFixed(2)+'%'; }
+function bshort(b) {
+  if (b === '키움증권 해외투자') return '키움 해외';
+  if (b === '키움증권 국내투자') return '키움 국내';
+  return b.replace(' 해외투자','').replace(' 국내투자','');
+}
+function bcls(b) {
+  if(b.includes('KB')) return 'bp';
+  if(b.includes('토스')) return 'bb';
+  if(b.includes('키움 해외')||b==='키움증권 해외투자') return 'bg';
+  if(b.includes('키움 국내')||b==='키움증권 국내투자') return 'bt';
+  if(b.includes('카카오')) return 'bo';
+  return 'bk';
+}
+function destroyChart(id) { if(charts[id]) { charts[id].destroy(); delete charts[id]; } }
+function mkChart(id, cfg) { destroyChart(id); charts[id] = new Chart(document.getElementById(id), cfg); return charts[id]; }
+
+// ═══════════════════════════════════════════════════════════
+// NAV
+// ═══════════════════════════════════════════════════════════
+document.getElementById('navDate').textContent = new Date().toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric'});
+function goTab(id, btn) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('on'));
+  document.getElementById('page-'+id).classList.add('on');
+  if (btn) btn.classList.add('on');
+  // 하단 탭바 동기화
+  document.querySelectorAll('.bnav-btn').forEach(b=>b.classList.remove('on'));
+  const bn = document.getElementById('bn-'+id);
+  if (bn) bn.classList.add('on');
+  // 상단 tab-btn 동기화
+  document.querySelectorAll('.tab-btn').forEach(b=>{
+    if (b.getAttribute('onclick')?.includes("'"+id+"'")) b.classList.add('on');
+  });
+  // 페이지 최상단으로 스크롤
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+function goTabMobile(id, btn) { goTab(id, null); }
+
+// ═══════════════════════════════════════════════════════════
+// GOOGLE SHEETS LOADER — JSONP 방식 (file:// CORS 우회)
+// ═══════════════════════════════════════════════════════════
+let _gsRetryCount = 0;
+const _gsMaxRetry = 3;
+
+function loadGS(isRetry) {
+  const dot = document.getElementById('gsDot');
+  const txt = document.getElementById('gsStatusTxt');
+
+  if (!isRetry) {
+    _gsRetryCount = 0;
+    document.getElementById('connectGuide')?.remove();
+  }
+
+  dot.className = 'gs-dot loading';
+  txt.textContent = _gsRetryCount > 0
+    ? `구글시트 연결 중... (재시도 ${_gsRetryCount}/${_gsMaxRetry})`
+    : '구글시트 연결 중...';
+
+  // 이전 잔여물 정리
+  document.getElementById('_gsScript')?.remove();
+  clearTimeout(window._gsTimer);
+
+  // ── JSONP 콜백 ──
+  window._gsCallback = function(data) {
+    clearTimeout(window._gsTimer);
+    document.getElementById('_gsScript')?.remove();
+    _gsRetryCount = 0;
+    onGSSuccess(data);
+  };
+
+  const s = document.createElement('script');
+  s.id = '_gsScript';
+  // 캐시 방지 + timestamp
+  s.src = GS_URL + '?callback=_gsCallback&t=' + Date.now();
+  s.onerror = () => {
+    clearTimeout(window._gsTimer);
+    _gsRetry(dot, txt, 'script_error');
+  };
+  document.head.appendChild(s);
+
+  // 타임아웃 25초 (Apps Script 콜드 스타트 고려)
+  window._gsTimer = setTimeout(() => {
+    document.getElementById('_gsScript')?.remove();
+    _gsRetry(dot, txt, 'timeout');
+  }, 25000);
+}
+
+function _gsRetry(dot, txt, reason) {
+  _gsRetryCount++;
+  if (_gsRetryCount <= _gsMaxRetry) {
+    dot.className = 'gs-dot loading';
+    txt.textContent = `연결 재시도 중... (${_gsRetryCount}/${_gsMaxRetry}) — 잠시만 기다려주세요`;
+    // 3초 후 재시도
+    setTimeout(() => loadGS(true), 3000);
+  } else {
+    dot.className = 'gs-dot err';
+    txt.textContent = '❌ 연동 실패 (' + _gsMaxRetry + '회 시도) — 아래 안내를 확인하세요';
+    showConnectGuide(reason);
+    _gsRetryCount = 0;
+  }
+}
+
+function onGSSuccess(data) {
+  const dot = document.getElementById('gsDot');
+  const txt = document.getElementById('gsStatusTxt');
+  const sheets = Object.keys(data);
+  const hasHistory = sheets.includes('History');
+
+  dot.className = 'gs-dot live';
+  txt.textContent = '✅ 연동 완료 — 수신: ' + sheets.join(', ');
+  document.getElementById('gsLastSync').textContent = '동기화: ' + new Date().toLocaleTimeString('ko-KR');
+  document.getElementById('connectGuide')?.remove();
+
+  if (!hasHistory) showScriptNotice();
+  else document.getElementById('scriptNotice')?.remove();
+
+  parseAll(data);
+  renderAll();
+}
+
+function showConnectGuide(reason) {
+  document.getElementById('connectGuide')?.remove();
+  const el = document.createElement('div');
+  el.id = 'connectGuide';
+  el.style.cssText = 'background:rgba(245,80,80,0.07);border:1px solid rgba(245,80,80,0.3);border-radius:10px;padding:14px 16px;margin-bottom:13px;line-height:1.8;font-size:11.5px';
+  el.innerHTML = `
+    <div style="font-weight:700;color:#ff8080;margin-bottom:8px">🔧 연동 실패 — Apps Script 재배포가 필요합니다</div>
+    <div style="color:var(--text2);margin-bottom:10px">아래 순서대로 진행해주세요.</div>
+
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div style="background:var(--bg3);border-radius:8px;padding:10px 13px;border-left:3px solid var(--accent)">
+        <div style="font-size:10px;color:var(--accent);font-weight:700;margin-bottom:4px">STEP 1 — Apps Script 코드 교체</div>
+        <div style="font-size:10px;color:var(--text2)">구글 시트 → 확장 프로그램 → Apps Script → 기존 코드 전체 삭제 후 아래 코드 붙여넣기 → 💾 저장(Ctrl+S)</div>
+      </div>
+
+      <div style="background:var(--bg4);border-radius:7px;padding:10px;font-family:'DM Mono',monospace;font-size:10px;color:var(--teal);white-space:pre;overflow-x:auto;border:1px solid var(--border)">function doGet(e) {
+  var ss = SpreadsheetApp.openById(
+    '1GMOyDDKQUQgSDsjX1uScAX1GrZhrmcaBhGOmJCNEGzs'
+  );
+  var result = {};
+  ['Portfolio','Stock List','Dividend','invest money','History']
+    .forEach(function(name) {
+      var sh = ss.getSheetByName(name);
+      if (sh) result[name] = sh.getDataRange().getValues();
+    });
+  var json = JSON.stringify(result);
+  var cb = e &amp;&amp; e.parameter &amp;&amp; e.parameter.callback;
+  return ContentService
+    .createTextOutput(cb ? cb + '(' + json + ')' : json)
+    .setMimeType(ContentService.MimeType.JAVASCRIPT);
+}</div>
+
+      <div style="background:var(--bg3);border-radius:8px;padding:10px 13px;border-left:3px solid var(--gold)">
+        <div style="font-size:10px;color:var(--gold);font-weight:700;margin-bottom:4px">STEP 2 — 배포 업데이트</div>
+        <div style="font-size:10px;color:var(--text2)">① 오른쪽 상단 <b>배포</b> 버튼 클릭<br>② <b>배포 관리</b> 선택<br>③ 연필(✏️) 아이콘 → <b>버전: 새 버전</b> 선택<br>④ <b>배포</b> 클릭<br>⑤ 액세스: <b>모든 사용자</b> 확인</div>
+      </div>
+
+      <div style="background:var(--bg3);border-radius:8px;padding:10px 13px;border-left:3px solid var(--green)">
+        <div style="font-size:10px;color:var(--green);font-weight:700;margin-bottom:4px">STEP 3 — 앱 새로고침</div>
+        <div style="font-size:10px;color:var(--text2)">배포 완료 후 위 <b>↻ 새로고침</b> 버튼 클릭</div>
+      </div>
+    </div>
+  `;
+  const statusBar = document.getElementById('gsStatusBar');
+  if (statusBar) statusBar.after(el);
+}
+
+function showScriptNotice() {
+  if (document.getElementById('scriptNotice')) return;
+  const el = document.createElement('div');
+  el.id = 'scriptNotice';
+  el.style.cssText = 'background:rgba(240,180,41,0.08);border:1px solid rgba(240,180,41,0.35);border-radius:10px;padding:13px 16px;margin-bottom:13px;font-size:11.5px;color:var(--gold);line-height:1.7';
+  el.innerHTML = `
+    <div style="font-weight:700;margin-bottom:6px">⚠️ Apps Script 업데이트 필요 — History 시트 미수신</div>
+    <div style="color:var(--text2);margin-bottom:8px">구글 시트 → 확장 프로그램 → Apps Script → 아래 코드로 교체 → 저장 → 배포 → <b>기존 배포 업데이트</b></div>
+    <div style="background:var(--bg3);border-radius:7px;padding:10px;font-family:'DM Mono',monospace;font-size:10px;color:var(--teal);white-space:pre;overflow-x:auto;border:1px solid var(--border)">function doGet(e) {
+  var ss = SpreadsheetApp.openById('1GMOyDDKQUQgSDsjX1uScAX1GrZhrmcaBhGOmJCNEGzs');
+  var result = {};
+  ['Portfolio','Stock List','Dividend','invest money','History'].forEach(function(name) {
+    var sh = ss.getSheetByName(name);
+    if (sh) result[name] = sh.getDataRange().getValues();
+  });
+  var json = JSON.stringify(result);
+  var cb = e && e.parameter && e.parameter.callback;
+  var out = cb ? (cb + '(' + json + ')') : json;
+  return ContentService
+    .createTextOutput(out)
+    .setMimeType(ContentService.MimeType.JAVASCRIPT);
+}</div>
+    <div style="font-size:10px;color:var(--text3);margin-top:7px">⚡ 배포 시 반드시 <b>기존 배포 업데이트</b>(새 배포 X) → 액세스: <b>모든 사용자</b> 선택</div>
+  `;
+  const statusBar = document.getElementById('gsStatusBar');
+  if (statusBar) statusBar.after(el);
+}
+
+// ═══════════════════════════════════════════════════════════
+// PARSERS
+// ═══════════════════════════════════════════════════════════
+function parseAll(data) {
+  if (data['Portfolio']) parsePortfolio(data['Portfolio']);
+  if (data['Stock List']) parseStockList(data['Stock List']);
+  if (data['Dividend']) parseDividend(data['Dividend']);
+  if (data['invest money']) parseInvestMoney(data['invest money']);
+  if (data['History']) parseHistory(data['History']);
+}
+
+function parsePortfolio(rows) {
+  STATE.portfolio = {};
+  // Row 8 (index 8): 총 평가금액
+  try { STATE.portfolio.totalEval = parseFloat(rows[8][1]) || 0; } catch(e){}
+  // Row 11: 수익률(매입), 평가손익
+  try { STATE.portfolio.retBuy = parseFloat(rows[11][2]) || 0; } catch(e){}
+  try { STATE.portfolio.plBuy = parseFloat(rows[11][4]) || 0; } catch(e){}
+  try { STATE.portfolio.plPrinc = parseFloat(rows[11][5]) || 0; } catch(e){}
+  // Row 12: 수익률(원금)
+  try { STATE.portfolio.retPrinc = parseFloat(rows[12][2]) || 0; } catch(e){}
+  // Row 13: 총 기업 수, 수익 기업 수, 손실 기업 수
+  try { STATE.portfolio.totalStocks = parseInt(rows[13][2]) || 0; } catch(e){}
+  try { STATE.portfolio.profitStocks = parseInt(rows[13][4]) || 0; } catch(e){}
+  try { STATE.portfolio.lossStocks = parseInt(rows[13][6]) || 0; } catch(e){}
+  // Row 18: 시장 지수
+  try {
+    const idx = rows[18];
+    STATE.portfolio.indices = {
+      '코스피': idx[1], '코스닥': idx[2], '다우존스': idx[3],
+      '나스닥': idx[4], 'S&P 500': idx[5], '원/달러': idx[6]
+    };
+  } catch(e){}
+}
+
+function parseStockList(rows) {
+  STATE.stockList = [];
+  // Summary section (rows 4-11): account-level data
+  STATE.accData = {};
+  const accCols = {
+    'KB증권 연금저축': 2, 'KB증권 퇴직연금': 3, 'KB증권 해외투자': 4,
+    'KB증권 국내투자': 5, 'KB증권 ISA': 6, '키움증권 해외투자': 7,
+    '키움증권 국내투자': 8, '토스증권 해외투자': 9, '카카오페이증권 해외투자': 10
+  };
+  const rowMap = {원금:4,매입:5,평가:6,배당:7,손익매입:8,손익원금:9,율매입:10,율원금:11};
+  DB_LIST.forEach(acc => {
+    const col = accCols[acc];
+    if (col === undefined) return;
+    STATE.accData[acc] = {};
+    Object.entries(rowMap).forEach(([k,ri]) => {
+      try { STATE.accData[acc][k] = parseFloat(rows[ri][col]) || 0; } catch(e){ STATE.accData[acc][k] = 0; }
+    });
+  });
+
+  // Detail rows start at row 14 (index)
+  // Find header row
+  let headerRow = -1;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i] && rows[i][1] === '증권사') { headerRow = i; break; }
+  }
+  if (headerRow < 0) return;
+
+  STATE.cashByAcc = {}; // 예수금 계좌별
+
+  for (let i = headerRow + 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row || !row[1]) continue;
+    const broker = String(row[1]).trim();
+    const code   = String(row[2] || '').trim();
+    const name   = String(row[3] || '').trim();
+    if (!broker || broker === '증권사') continue;
+
+    // 예수금은 별도 저장
+    if (name === '예수금') {
+      const cashAmt = parseFloat(row[9]) || parseFloat(row[4]) || 0; // 평가금액 또는 수량 컬럼
+      STATE.cashByAcc[broker] = (STATE.cashByAcc[broker] || 0) + cashAmt;
+      continue;
+    }
+
+    const qty    = parseFloat(row[4])  || 0;
+    const price  = parseFloat(row[5])  || 0;
+    const buyAvg = parseFloat(row[6])  || 0;
+    const pl     = parseFloat(row[7])  || 0;
+    const ret    = parseFloat(row[8])  || 0;
+    const eval_  = parseFloat(row[9])  || 0;
+    const buy    = parseFloat(row[10]) || 0;
+    const divAmt = parseFloat(row[13]) || 0;
+    STATE.stockList.push({b:broker, c:code, n:name, q:qty, p:price, a:buyAvg, pl, r:ret, e:eval_, buy, d:divAmt});
+  }
+}
+
+function parseDividend(rows) {
+  STATE.dividend = [];
+  STATE.divSummary = {};
+  STATE.divMonthly = {};
+
+  // Summary section: rows 2-31
+  // Row 2: header with broker columns
+  // Find detail section header
+  let detailHeaderRow = -1;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i] && rows[i][1] === '종목명' && rows[i][2] === '증권사') {
+      detailHeaderRow = i; break;
+    }
+  }
+
+  // Parse summary (종목별 누적배당)
+  for (let i = 3; i < (detailHeaderRow > 0 ? detailHeaderRow : 35); i++) {
+    const row = rows[i];
+    if (!row || !row[1] || row[1] === '계' || !row[1].toString().trim()) continue;
+    const name = String(row[1]).trim();
+    // Columns: KB연금(2), KB퇴직(3), KB해외(4), 키움해외(5), 토스해외(6), 카카오(7), 계(8)
+    const total = parseFloat(row[8]) || 0;
+    if (total > 0) {
+      STATE.divSummary[name] = {total, byBroker: {
+        'KB증권 연금저축': parseFloat(row[2])||0,
+        'KB증권 퇴직연금': parseFloat(row[3])||0,
+        'KB증권 해외투자': parseFloat(row[4])||0,
+        '키움증권 해외투자': parseFloat(row[5])||0,
+        '토스증권 해외투자': parseFloat(row[6])||0,
+        '카카오페이증권 해외투자': parseFloat(row[7])||0
+      }};
+    }
+  }
+
+  // Parse detail records
+  if (detailHeaderRow < 0) return;
+  for (let i = detailHeaderRow + 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row || !row[1]) continue;
+    const name = String(row[1]).trim();
+    const broker = String(row[2] || '').trim();
+    const dateRaw = row[3];
+    if (!name || !broker || !dateRaw) continue;
+    let dateStr = '';
+    if (dateRaw instanceof Date || (typeof dateRaw === 'string' && dateRaw.includes('-'))) {
+      dateStr = String(dateRaw).slice(0,10);
+    } else { dateStr = String(dateRaw).slice(0,10); }
+    const krw = parseFloat(row[4]) || null;
+    const usd = parseFloat(row[5]) || null;
+    const won = parseFloat(row[6]) || 0;
+    if (!dateStr || dateStr.length < 7) continue;
+    STATE.dividend.push({n:name, b:broker, d:dateStr, krw, usd, w:won});
+    // Aggregate monthly
+    const ym = dateStr.slice(0,7);
+    if (!STATE.divMonthly[ym]) STATE.divMonthly[ym] = {};
+    STATE.divMonthly[ym][broker] = (STATE.divMonthly[ym][broker]||0) + won;
+  }
+}
+
+function parseInvestMoney(rows) {
+  STATE.investMoney = [];
+  // Find header row
+  let headerRow = -1;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i] && rows[i][1] === '일자') { headerRow = i; break; }
+  }
+  if (headerRow < 0) return;
+  for (let i = headerRow + 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row || !row[1]) continue;
+    const dateRaw = row[1];
+    const dateStr = String(dateRaw).slice(0,10);
+    if (!dateStr || dateStr.length < 7) continue;
+    const broker = String(row[5] || '').trim();
+    const purpose = String(row[6] || '').trim();
+    const amount = parseFloat(row[7]) || 0;
+    const note = String(row[8] || '').trim();
+    if (!broker) continue;
+    STATE.investMoney.push({d:dateStr, b:broker, p:purpose, a:amount, n:note});
+  }
+}
+
+function parseHistory(rows) {
+  STATE.history = [];
+  STATE.today = null;
+  STATE.yesterday = null;
+  STATE.histByDate = {};
+
+  // ── 계좌별 평가금액 컬럼을 row[0] 그룹헤더에서 동적으로 감지 ──
+  // 각 계좌 그룹: [매입금액, 평가금액, 수익률, 투자원금, 수익률(원금대비)] 5컬럼
+  // 평가금액은 그룹 시작 컬럼 + 1
+  const GROUP_NAME_MAP = {
+    'KB 연금저축':              'KB증권 연금저축',
+    'KB 퇴직연금':              'KB증권 퇴직연금',
+    'KB 해외투자':              'KB증권 해외투자',
+    '토스증권':                 '토스증권 해외투자',
+    '키움 해외투자':            '키움증권 해외투자',
+    '키움 국내투자':            '키움증권 국내투자',
+    '키움증권 국내투자':        '키움증권 국내투자',
+    '키움 국내':                '키움증권 국내투자',
+    '카카오페이증권 해외투자':  '카카오페이증권 해외투자',
+    '카카오페이 해외투자':      '카카오페이증권 해외투자',
+  };
+  const ACC_EVAL_COLS = {};
+  if (rows[0]) {
+    // ── 디버그: 실제 수신된 그룹헤더 출력 (연동 확인용) ──
+    const headerVals = rows[0].map((v,j) => v ? `[${j}]${v}` : null).filter(Boolean);
+    console.log('History rows[0] 그룹헤더:', headerVals.join(' | '));
+
+    rows[0].forEach((v, j) => {
+      const name = String(v || '').trim();
+      if (GROUP_NAME_MAP[name]) {
+        ACC_EVAL_COLS[GROUP_NAME_MAP[name]] = j + 1;
+        console.log(`  계좌 감지: "${name}" → col[${j+1}] (${GROUP_NAME_MAP[name]})`);
+      }
+    });
+  }
+  console.log('ACC_EVAL_COLS 최종:', JSON.stringify(ACC_EVAL_COLS));
+  // 감지 실패 시 하드코딩 폴백
+  if (!Object.keys(ACC_EVAL_COLS).length) {
+    Object.assign(ACC_EVAL_COLS, {
+      'KB증권 연금저축':         7,
+      'KB증권 퇴직연금':         12,
+      'KB증권 해외투자':         17,
+      '토스증권 해외투자':       22,
+      '키움증권 해외투자':       27,
+      '카카오페이증권 해외투자': 32,
+    });
+  }
+
+  function toDateStr(raw) {
+    if (!raw) return null;
+    const s = String(raw);
+    const d = s.slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+  }
+
+  function parseRow(row) {
+    if (!row || !row[0]) return null;
+    const d = toDateStr(row[0]);
+    if (!d) return null;
+    const buyAmt   = parseFloat(row[1]) || 0;
+    const evalAmt  = parseFloat(row[2]) || 0;
+    const ret      = parseFloat(row[3]) || 0;
+    const princ    = parseFloat(row[4]) || 0;
+    const retPrinc = parseFloat(row[5]) || 0;
+    if (evalAmt <= 0) return null;
+    const byAcc = {};
+    Object.entries(ACC_EVAL_COLS).forEach(([acc, col]) => {
+      byAcc[acc] = parseFloat(row[col]) || 0;
+    });
+    return { d, buy: buyAmt, eval: evalAmt, ret, princ, retPrinc, byAcc };
+  }
+
+  const todayRow = parseRow(rows[2]);
+  if (todayRow) {
+    STATE.today = todayRow;
+    STATE.histByDate[todayRow.d] = todayRow;
+  }
+
+  for (let i = 3; i < rows.length; i++) {
+    const h = parseRow(rows[i]);
+    if (h) {
+      STATE.history.push(h);
+      STATE.histByDate[h.d] = h;
+    }
+  }
+  STATE.history.sort((a, b) => a.d.localeCompare(b.d));
+
+  if (STATE.history.length > 0) {
+    STATE.yesterday = STATE.history[STATE.history.length - 1];
+  }
+
+  if (STATE.today) {
+    STATE.history = STATE.history.filter(h => h.d !== STATE.today.d);
+    STATE.history.push(STATE.today);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// RENDER ALL
+// ═══════════════════════════════════════════════════════════
+function renderAll() {
+  renderDashboard();
+  renderHoldingsPage();
+  renderDividendPage();
+  renderInvestPage();
+}
+
+// ═══════════════════════════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════════════════════════
+function renderDashboard() {
+  const p = STATE.portfolio;
+  if (!p) return;
+
+  const acc = STATE.accData || {};
+
+  // ── 오늘/어제 값: History 있으면 사용, 없으면 accData 폴백 ──
+  const tod = STATE.today;
+  const yes = STATE.yesterday;
+
+  // 총 평가금액
+  const totalEvalAcc  = DB_LIST.reduce((s,b) => s + (acc[b]?.평가||0), 0);
+  const evalNow  = (tod?.eval)  || totalEvalAcc || p.totalEval || 0;
+  const evalPrev = yes?.eval || 0;
+  const evalDiff = evalNow - evalPrev;
+  document.getElementById('kpiEval').textContent = wonKpi(evalNow);
+  const evalDeltaEl = document.getElementById('kpiEvalDelta');
+  if (evalPrev) {
+    evalDeltaEl.className = 'kdelta ' + (evalDiff >= 0 ? 'up' : 'dn');
+    evalDeltaEl.textContent = '전일대비 ' + (evalDiff >= 0 ? '▲' : '▼') + ' ' + wonM(Math.abs(evalDiff)) + '원 (' + ((Math.abs(evalDiff)/evalPrev)*100).toFixed(2) + '%)';
+  } else {
+    evalDeltaEl.className = 'kdelta nc';
+    evalDeltaEl.textContent = tod ? '—' : '전일 데이터 없음 (History 시트 필요)';
+  }
+
+  // 원금대비 수익률
+  const totalPrincAcc = DB_LIST.reduce((s,b) => s + (acc[b]?.원금||0), 0);
+  const plPrincAcc    = totalEvalAcc - totalPrincAcc;
+  const rpNow  = (tod?.retPrinc !== undefined) ? tod.retPrinc
+               : totalPrincAcc ? ((totalEvalAcc - totalPrincAcc) / totalPrincAcc) : (p.retPrinc || 0);
+  const rpPrev = yes?.retPrinc;
+  const plPrinc = (tod?.eval && tod?.princ) ? (tod.eval - tod.princ) : plPrincAcc;
+  document.getElementById('kpiRetPrinc').textContent = pct(rpNow);
+  document.getElementById('kpiRetPrinc').className = 'kval ' + (rpNow >= 0 ? 'up' : 'dn');
+  document.getElementById('kpiRetPrincSub').textContent = '평가손익 ' + (plPrinc >= 0 ? '+' : '') + wonM(plPrinc) + '원';
+  const rpDeltaEl = document.getElementById('kpiRetPrincDelta');
+  if (rpPrev !== undefined) {
+    const rpDiff = rpNow - rpPrev;
+    rpDeltaEl.className = 'kdelta ' + (rpDiff >= 0 ? 'up' : 'dn');
+    rpDeltaEl.textContent = '전일대비 ' + (rpDiff >= 0 ? '▲' : '▼') + ' ' + (Math.abs(rpDiff)*100).toFixed(2) + '%p';
+  } else { rpDeltaEl.className='kdelta nc'; rpDeltaEl.textContent='—'; }
+
+  // 매입대비 수익률
+  const totalBuyAcc = DB_LIST.reduce((s,b) => s + (acc[b]?.매입||0), 0);
+  const plBuyAcc    = totalEvalAcc - totalBuyAcc;
+  const rbNow  = (tod?.ret !== undefined) ? tod.ret
+               : totalBuyAcc ? ((totalEvalAcc - totalBuyAcc) / totalBuyAcc) : (p.retBuy || 0);
+  const rbPrev = yes?.ret;
+  const plBuy  = (tod?.eval && tod?.buy) ? (tod.eval - tod.buy) : plBuyAcc;
+  document.getElementById('kpiRetBuy').textContent = pct(rbNow);
+  document.getElementById('kpiRetBuy').className = 'kval ' + (rbNow >= 0 ? 'up' : 'dn');
+  document.getElementById('kpiRetBuySub').textContent = '평가손익 ' + (plBuy >= 0 ? '+' : '') + wonM(plBuy) + '원';
+  const rbDeltaEl = document.getElementById('kpiRetBuyDelta');
+  if (rbPrev !== undefined) {
+    const rbDiff = rbNow - rbPrev;
+    rbDeltaEl.className = 'kdelta ' + (rbDiff >= 0 ? 'up' : 'dn');
+    rbDeltaEl.textContent = '전일대비 ' + (rbDiff >= 0 ? '▲' : '▼') + ' ' + (Math.abs(rbDiff)*100).toFixed(2) + '%p';
+  } else { rbDeltaEl.className='kdelta nc'; rbDeltaEl.textContent='—'; }
+
+  // 누적 배당
+  const totalDiv = Object.values(STATE.divSummary||{}).reduce((s,v)=>s+v.total,0);
+  document.getElementById('kpiDiv').textContent = wonM(totalDiv);
+
+  // 수익/손실 종목
+  const holds = STATE.stockList.filter(h => h.q > 0 && h.e > 0);
+  const profitCnt = holds.filter(h=>h.r>0).length;
+  const lossCnt   = holds.filter(h=>h.r<0).length;
+  document.getElementById('kpiWinLoss').textContent = `${profitCnt} / ${lossCnt}`;
+
+  // Charts
+  renderMainChart();
+  renderDonutChart();
+  buildBrRet('원금');
+  renderRetChart();
+  renderYrCards();
+  renderDivSmall();
+  renderMarketTable();
+}
+
+function renderMainChart() {
+  const hist = STATE.history;
+  const canvas = document.getElementById('cMain');
+  if (!canvas) return;
+
+  // ── 폴백: History 없을 때 현재 단일 포인트 표시 ──
+  if (!hist || hist.length === 0) {
+    const acc = STATE.accData || {};
+    const totalEval = DB_LIST.reduce((s,b) => s + (acc[b]?.평가||0), 0);
+    const totalBuy  = DB_LIST.reduce((s,b) => s + (acc[b]?.매입||0), 0);
+    const totalPrinc= DB_LIST.reduce((s,b) => s + (acc[b]?.원금||0), 0);
+    if (!totalEval) return;
+    const today = new Date().toISOString().slice(0,10);
+    destroyChart('cMain');
+    charts['cMain'] = new Chart(canvas, {type:'bar',
+      data:{labels:[today],datasets:[
+        {label:'평가금액', data:[totalEval], backgroundColor:'rgba(79,143,255,0.5)', borderRadius:6},
+        {label:'매입금액', data:[totalBuy],  backgroundColor:'rgba(139,144,168,0.4)', borderRadius:6},
+        {label:'투자원금',data:[totalPrinc],backgroundColor:'rgba(245,80,80,0.35)',  borderRadius:6},
+      ]},
+      options:{...CB,scales:{
+        x:{grid:{color:gc},ticks:{font:{size:9},color:'#464f6e'},border:{display:false}},
+        y:{grid:{color:gc},ticks:{callback:v=>wonM(v),font:{size:9},color:'#464f6e'},border:{display:false}}
+      },plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+c.dataset.label+': '+wonM(c.raw)+'원'}}}}
+    });
+    // 안내 메시지
+    const parent = canvas.parentElement;
+    if (!parent.querySelector('.no-history-msg')) {
+      const msg = document.createElement('div');
+      msg.className = 'no-history-msg';
+      msg.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none';
+      msg.innerHTML = '<div style="font-size:10px;color:var(--text3)">History 시트 연동 후 추이 차트 표시</div>';
+      parent.style.position = 'relative';
+      parent.appendChild(msg);
+    }
+    return;
+  }
+
+  // ── 정상: 월별 마지막 값으로 추이 차트 ──
+  const monthly = {};
+  hist.forEach(h => { monthly[h.d.slice(0,7)] = h; });
+  const keys = Object.keys(monthly).sort();
+  if (!keys.length) return;
+
+  const labels    = keys.map(k => k.slice(2));
+  const evalData  = keys.map(k => monthly[k].eval);
+  const buyData   = keys.map(k => monthly[k].buy);
+  const princData = keys.map(k => monthly[k].princ);
+
+  // 안내 메시지 제거
+  canvas.parentElement.querySelector('.no-history-msg')?.remove();
+
+  destroyChart('cMain');
+  charts['cMain'] = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label:'평가금액', data:evalData,  borderColor:'#4f8fff', backgroundColor:'rgba(79,143,255,0.07)', fill:true,  tension:.35, borderWidth:2,   pointRadius:0, pointHoverRadius:4 },
+        { label:'매입금액', data:buyData,   borderColor:'rgba(139,144,168,.45)', borderDash:[4,3], fill:false, tension:.35, borderWidth:1.5, pointRadius:0 },
+        { label:'투자원금', data:princData, borderColor:'rgba(245,80,80,.4)',    borderDash:[2,4], fill:false, tension:.35, borderWidth:1.2, pointRadius:0 },
+      ]
+    },
+    options: {
+      ...CB,
+      interaction: { mode:'index', intersect:false },
+      scales: {
+        x: { grid:{color:gc}, ticks:{maxTicksLimit:12, font:{size:9}, color:'#464f6e'}, border:{display:false} },
+        y: { grid:{color:gc}, ticks:{callback:v=>wonM(v), font:{size:9}, color:'#464f6e'}, border:{display:false} }
+      },
+      plugins: {
+        legend: { display:false },
+        tooltip: { callbacks: { label: c => ' ' + c.dataset.label + ': ' + wonM(c.raw) + '원' } }
+      }
+    }
+  });
+}
+
+function renderDonutChart() {
+  const acc = STATE.accData || {};
+  const items = DB_LIST.filter(b => acc[b] && acc[b].평가 > 0).map(b => ({l:bshort(b),v:acc[b].평가,b}));
+  const total = items.reduce((s,i) => s+i.v, 0);
+  if (!total) return;
+
+  destroyChart('cDonut');
+  charts['cDonut'] = new Chart(document.getElementById('cDonut'), {
+    type:'doughnut',
+    data:{
+      labels:items.map(i=>i.l),
+      datasets:[{data:items.map(i=>i.v), backgroundColor:items.map(i=>DC[i.b]||'#4f8fff'), borderWidth:2, borderColor:'#111318'}]
+    },
+    options:{
+      ...CB,
+      cutout:'60%',
+      layout:{padding:5},
+      plugins:{
+        legend:{
+          display:true,
+          position:'right',
+          labels:{
+            color:'#e2e6f3',
+            font:{size:11},
+            boxWidth:8,
+            padding:8,
+            generateLabels: (chart) => {
+              const ds = chart.data.datasets[0];
+              return chart.data.labels.map((label,i) => ({
+                text:`${label}  ${(ds.data[i]/total*100).toFixed(1)}%`,
+                fillStyle:ds.backgroundColor[i],
+                strokeStyle:ds.backgroundColor[i],
+                fontColor:'#e2e6f3',
+                lineWidth:0,
+                index:i
+              }));
+            }
+          }
+        },
+        tooltip:{callbacks:{label:c=>`${c.label}: ${wonM(c.raw)}원 (${(c.raw/total*100).toFixed(1)}%)`}}
+      }
+    }
+  });
+}
+
+let brRetMode = '원금'; // track current mode globally
+function buildBrRet(mode, btn) {
+  brRetMode = mode || brRetMode;
+  const acc = STATE.accData || {};
+  const labels = [], retData = [];
+  DB_LIST.forEach(b => {
+    if (acc[b]) {
+      labels.push(bshort(b));
+      const val = brRetMode === '원금' ? (acc[b].율원금||0) : (acc[b].율매입||0);
+      retData.push(+(val * 100).toFixed(2));
+    }
+  });
+  if (btn) {
+    document.querySelectorAll('#page-db .tgrp button').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+  } else {
+    // Reset button UI to match current mode on first render
+    document.querySelectorAll('#page-db .tgrp button').forEach(b => {
+      b.classList.toggle('on', b.textContent.trim() === (brRetMode === '원금' ? '원금대비' : '매입대비'));
+    });
+  }
+  destroyChart('cBrRet');
+  charts['cBrRet'] = new Chart(document.getElementById('cBrRet'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ data:retData, backgroundColor:retData.map(v=>v>=0?'rgba(30,201,122,0.6)':'rgba(245,80,80,0.6)'), borderRadius:4 }]
+    },
+    options: {
+      ...CB,
+      indexAxis: 'y',
+      scales: {
+        x: { grid:{color:gc}, ticks:{callback:v=>v+'%', font:{size:9}, color:'#464f6e'}, border:{display:false} },
+        y: { grid:{display:false}, ticks:{font:{size:10}, color:'#818aaa'}, border:{display:false} }
+      },
+      plugins: { legend:{display:false}, tooltip:{callbacks:{label:c=>` ${c.raw.toFixed(2)}%`}} }
+    }
+  });
+}
+
+function renderRetChart() {
+  const hist = STATE.history;
+  const canvas = document.getElementById('cRet');
+  if (!canvas) return;
+
+  // ── 폴백: History 없으면 현재 수익률 단일 포인트 ──
+  if (!hist || hist.length === 0) {
+    const acc = STATE.accData || {};
+    const totalEval  = DB_LIST.reduce((s,b) => s + (acc[b]?.평가||0), 0);
+    const totalPrinc = DB_LIST.reduce((s,b) => s + (acc[b]?.원금||0), 0);
+    if (!totalPrinc) return;
+    const retNow = ((totalEval - totalPrinc) / totalPrinc) * 100;
+    const today = new Date().toISOString().slice(0,10);
+    destroyChart('cRet');
+    charts['cRet'] = new Chart(canvas, {type:'bar',
+      data:{labels:[today],datasets:[{label:'원금대비 수익률',data:[+retNow.toFixed(2)],backgroundColor:retNow>=0?'rgba(30,201,122,0.5)':'rgba(245,80,80,0.5)',borderRadius:5}]},
+      options:{...CB,scales:{x:{display:false},y:{grid:{color:gc},ticks:{callback:v=>v+'%',font:{size:9},color:'#464f6e'},border:{display:false}}},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`원금대비: ${c.raw.toFixed(2)}%`}}}}
+    });
+    return;
+  }
+
+  // ── 정상: 월별 추이 ──
+  const monthly = {};
+  hist.forEach(h => { monthly[h.d.slice(0,7)] = h; });
+  const keys = Object.keys(monthly).sort();
+  if (!keys.length) return;
+
+  const labels  = keys.map(k => k.slice(2));
+  const retData = keys.map(k => +(monthly[k].retPrinc * 100).toFixed(2));
+
+  destroyChart('cRet');
+  charts['cRet'] = new Chart(canvas, {
+    type: 'line',
+    data: { labels, datasets: [{ label:'원금대비 수익률', data:retData, borderColor:'#1ec97a', backgroundColor:'rgba(30,201,122,0.06)', fill:true, tension:.35, borderWidth:1.5, pointRadius:0 }] },
+    options: {
+      ...CB,
+      scales: {
+        x: { display:false },
+        y: { grid:{color:gc}, ticks:{callback:v=>v+'%', font:{size:9}, color:'#464f6e'}, border:{display:false} }
+      },
+      plugins: { legend:{display:false}, tooltip:{callbacks:{label:c=>`원금대비: ${c.raw.toFixed(2)}%`}} }
+    }
+  });
+}
+
+function renderYrCards() {
+  const yrc = document.getElementById('yrCards');
+  yrc.innerHTML = '';
+  const colors = {'2022':'#f0b429','2023':'#1ec97a','2024':'#4f8fff','2025':'#a78bfa','2026':'#f472b6'};
+
+  const hist = STATE.history;
+  if (!hist || !hist.length) {
+    // 폴백: accData 기준 현재 수익률만 표시
+    const acc = STATE.accData || {};
+    const totalEval  = DB_LIST.reduce((s,b) => s + (acc[b]?.평가||0), 0);
+    const totalPrinc = DB_LIST.reduce((s,b) => s + (acc[b]?.원금||0), 0);
+    if (!totalPrinc) return;
+    const r = ((totalEval - totalPrinc) / totalPrinc) * 100;
+    const y = new Date().getFullYear().toString();
+    yrc.innerHTML = `<div style="background:var(--bg3);border-radius:var(--r);padding:7px 9px;text-align:center;grid-column:span 4">
+      <div style="font-size:9px;color:var(--text3);margin-bottom:2px">${y} 현재</div>
+      <div style="font-size:16px;font-weight:700;font-family:'DM Mono',monospace;color:${colors[y]||'#4f8fff'}">${(r>=0?'+':'')+r.toFixed(1)}%</div>
+    </div>`;
+    return;
+  }
+
+  // 정상: 연도별 마지막 값
+  const years = {};
+  hist.forEach(h => { years[h.d.slice(0,4)] = h; });
+  Object.entries(years).sort().forEach(([y, h]) => {
+    const r = h.retPrinc * 100;
+    const c = colors[y] || '#818aaa';
+    yrc.innerHTML += `<div style="background:var(--bg3);border-radius:var(--r);padding:7px 9px;text-align:center">
+      <div style="font-size:9px;color:var(--text3);margin-bottom:2px">${y}</div>
+      <div style="font-size:13px;font-weight:700;font-family:'DM Mono',monospace;color:${c}">${(r>=0?'+':'')+r.toFixed(1)}%</div>
+    </div>`;
+  });
+}
+
+function renderDivSmall() {
+  const dm = STATE.divMonthly || {};
+  const now = new Date();
+  const rm12 = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+    rm12.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
+  }
+  const vals = rm12.map(ym => dm[ym] ? Object.values(dm[ym]).reduce((s,v)=>s+v,0) : 0);
+  destroyChart('cDivSm');
+  charts['cDivSm'] = new Chart(document.getElementById('cDivSm'), {type:'bar',data:{labels:rm12.map(k=>k.slice(2)),datasets:[{
+    data:vals,backgroundColor:'rgba(240,180,41,0.6)',borderRadius:4
+  }]},options:{...CB,scales:{
+    x:{grid:{display:false},ticks:{font:{size:8.5},color:'#464f6e'},border:{display:false}},
+    y:{grid:{color:gc},ticks:{callback:v=>Math.round(v/10000)+'만',font:{size:8.5},color:'#464f6e'},border:{display:false}}
+  },plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${Math.round(c.raw/10000).toLocaleString()}만원`}}}}});
+}
+
+function renderMarketTable() {
+  const idx = STATE.portfolio.indices || {};
+  const names = ['코스피','코스닥','다우존스','나스닥','S&P 500','원/달러'];
+  const tbl = document.getElementById('mktTable');
+  if (!Object.keys(idx).length) {
+    tbl.innerHTML = '<div style="color:var(--text3);font-size:11px">Portfolio 시트에서 지수 데이터를 불러오는 중...</div>';
+    return;
+  }
+  tbl.innerHTML = names.map(nm => {
+    const val = idx[nm];
+    if (!val) return `<div class="idx-row"><div class="idx-nm">${nm}</div><div class="idx-val" style="color:var(--text3)">—</div><div class="idx-chg" style="color:var(--text3)">—</div></div>`;
+    return `<div class="idx-row"><div class="idx-nm">${nm}</div><div class="idx-val">${parseFloat(val).toLocaleString(undefined,{maximumFractionDigits:2})}</div><div class="idx-chg" style="color:var(--text2)">실시간</div></div>`;
+  }).join('');
+  document.getElementById('mktTime').textContent = '조회 시각(시트 업데이트): ' + new Date().toLocaleTimeString('ko-KR');
+}
+
+// ═══════════════════════════════════════════════════════════
+// HOLDINGS PAGE
+// ═══════════════════════════════════════════════════════════
+function renderHoldingsPage() {
+  // KPIs
+  const acc = STATE.accData || {};
+  const totalEval = DB_LIST.reduce((s,b) => s + (acc[b]?.평가||0), 0);
+  const totalPrinc = DB_LIST.reduce((s,b) => s + (acc[b]?.원금||0), 0);
+  document.getElementById('hdTotalEval').textContent = wonKpi(totalEval);
+  document.getElementById('hdTotalPrinc').textContent = wonKpi(totalPrinc);
+
+  const holds = STATE.stockList.filter(h => h.q > 0 && h.e > 0);
+  document.getElementById('hdProfitCnt').textContent = holds.filter(h=>h.r>0).length;
+  document.getElementById('hdLossCnt').textContent = holds.filter(h=>h.r<0).length;
+
+  // Treemap
+  drawTM(STATE.stockList.filter(h=>h.e>0), '전체 포트폴리오 트리맵');
+
+  // Acc grid
+  buildAccGrid();
+
+  // Pills
+  buildHdPills();
+
+  renderHold();
+}
+
+function drawTM(hs, title) {
+  const wrap = document.getElementById('tmMain'); wrap.innerHTML = '';
+  const valid = [...hs].filter(h=>h.e>0).sort((a,b)=>b.e-a.e);
+  if (!valid.length) { wrap.innerHTML='<div style="color:var(--text3);padding:20px;font-size:12px">표시할 종목 없음</div>'; return; }
+  const tot = valid.reduce((s,h)=>s+h.e,0);
+  const W = wrap.offsetWidth||1000, H = 210;
+  let x = 0;
+  valid.forEach(h => {
+    const w = Math.max(Math.round(h.e/tot*W), 2);
+    const rc = h.r>0.3?'#1ec97a':h.r>0?'#4f8fff':h.r>-0.1?'#f0b429':'#f55050';
+    const el = document.createElement('div');
+    el.className = 'tmcell';
+    el.style.cssText = `left:${x}px;top:0;width:${w}px;height:${H}px;background:${rc}15;border-color:${rc}50`;
+    const pctStr = (h.e/tot*100).toFixed(1)+'%';
+    const retStr = (h.r>=0?'+':'')+(h.r*100).toFixed(1)+'%';
+    if (w > 65) el.innerHTML = `<div class="tmtxt">${h.n.length>15?h.n.slice(0,14)+'…':h.n}</div><div class="tmtxt" style="opacity:.7;font-size:8px">${pctStr}</div><div class="tmret" style="color:${rc}">${retStr}</div>`;
+    else if (w > 35) el.innerHTML = `<div class="tmtxt" style="font-size:8px">${h.c||h.n.slice(0,5)}</div>`;
+    el.title = `${h.n}\n${bshort(h.b)}\n평가: ${wonM(h.e)}원 (${pctStr})\n수익률: ${retStr}`;
+    wrap.appendChild(el); x += w;
+  });
+  if (title) document.getElementById('tmTitle').textContent = title + ` (${valid.length}종목, ${wonM(tot)}원)`;
+}
+
+// ── 기간별 수익률 계산 헬퍼 ───────────────────────────────
+// accName: 계좌명 (null이면 전체), daysAgo: 몇 영업일 전
+function getPeriodData(accName, daysAgo) {
+  const hist = STATE.history;
+  if (!hist || hist.length < 2) return null;
+
+  // 오늘 기준 평가금액
+  const todayH = STATE.today || hist[hist.length - 1];
+  const todayEval = accName ? (todayH.byAcc?.[accName] || 0) : todayH.eval;
+
+  // N일 전 날짜 찾기 — 달력 기준으로 정확히 찾기
+  const todayDate = new Date(todayH.d);
+  const targetDate = new Date(todayDate);
+  targetDate.setDate(targetDate.getDate() - daysAgo);
+  const targetStr = targetDate.toISOString().slice(0, 10);
+
+  // histByDate에서 해당 날짜 또는 그 이전 가장 가까운 날짜
+  const hbd = STATE.histByDate || {};
+  let baseH = null;
+  // 타겟 날짜 이하 중 가장 최근 날짜
+  const sorted = Object.keys(hbd).sort();
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (sorted[i] <= targetStr) { baseH = hbd[sorted[i]]; break; }
+  }
+  if (!baseH) return null;
+
+  const baseEval = accName ? (baseH.byAcc?.[accName] || 0) : baseH.eval;
+  if (!baseEval) return null;
+
+  const diff = todayEval - baseEval;
+  const ret  = diff / baseEval;
+  return { diff, ret, baseDate: baseH.d, todayEval, baseEval };
+}
+
+function buildAccGrid() {
+  const g = document.getElementById('accGrid'); g.innerHTML = '';
+  const acc = STATE.accData || {};
+  const hasHist = STATE.history && STATE.history.length > 1;
+
+  DB_LIST.forEach(a => {
+    if (!acc[a]) return;
+    const s = acc[a];
+    const up = s.율원금 >= 0;
+
+    // 기간별 수익률 (History 있을 때만)
+    let periodHtml = '';
+    if (hasHist) {
+      const periods = [
+        { label:'일간', days:1 },
+        { label:'주간', days:7 },
+        { label:'월간', days:30 },
+      ];
+      periodHtml = '<div style="display:flex;gap:5px;margin-top:6px;flex-wrap:wrap">' +
+        periods.map(({label, days}) => {
+          const pd = getPeriodData(a, days);
+          if (!pd) return `<span style="font-size:8.5px;color:var(--text3)">${label} —</span>`;
+          const c = pd.ret >= 0 ? 'var(--green)' : 'var(--red)';
+          const sign = pd.ret >= 0 ? '+' : '';
+          return `<div style="background:var(--bg3);border-radius:5px;padding:2px 6px;text-align:center">
+            <div style="font-size:8px;color:var(--text3)">${label}</div>
+            <div style="font-size:9.5px;font-family:'DM Mono',monospace;color:${c};font-weight:600">${sign}${(pd.ret*100).toFixed(2)}%</div>
+            <div style="font-size:8px;color:${c}">${sign}${wonM(pd.diff)}원</div>
+          </div>`;
+        }).join('') + '</div>';
+    }
+
+    const el = document.createElement('div'); el.className='acard'; el.id='ac_'+a;
+    el.innerHTML = `
+      <div class="aname">${a}</div>
+      <div class="aeval">${wonM(s.평가)}원</div>
+      <div class="aret ${up?'up':'dn'}">${pct(s.율원금)} <span style="color:var(--text3);font-size:8.5px">원금대비</span></div>
+      ${periodHtml}`;
+    el.onclick = () => toggleAcc(a, el);
+    g.appendChild(el);
+  });
+}
+
+function buildHdPills() {
+  const pp = document.getElementById('hdPills'); pp.innerHTML = '';
+  // Build unique broker list from stockList, ensure 국내/해외 are separate
+  const brokers = ['전체', ...DB_LIST];
+  brokers.forEach(a => {
+    const b = document.createElement('button');
+    b.className = 'pill' + (a==='전체'?' on':'');
+    b.textContent = a==='전체'?'전체':bshort(a);
+    // for 키움증권: show both separately
+    if (a.includes('키움')) b.textContent = a.replace('증권','');
+    b.dataset.acc = a;
+    b.onclick = () => {
+      hdFilter = a;
+      document.querySelectorAll('#hdPills .pill').forEach(p=>p.classList.remove('on'));
+      b.classList.add('on');
+      const filtered = a==='전체' ? STATE.stockList : STATE.stockList.filter(h=>h.b===a);
+      drawTM(filtered.filter(h=>h.e>0), a==='전체'?'전체 포트폴리오 트리맵':a+' 트리맵');
+      if (selAcc && selAcc !== a) closeAcc();
+      renderHold();
+    };
+    pp.appendChild(b);
+  });
+}
+
+function closeAcc() {
+  document.getElementById('accDetail').classList.remove('show');
+  document.querySelectorAll('.acard').forEach(c=>c.classList.remove('sel'));
+  selAcc = null;
+}
+
+function toggleAcc(a, el) {
+  if (selAcc === a) { closeAcc(); return; }
+  selAcc = a;
+  document.querySelectorAll('.acard').forEach(c=>c.classList.remove('sel'));
+  el.classList.add('sel');
+  const acc = STATE.accData || {};
+  const s = acc[a] || {};
+  document.getElementById('adTitle').textContent = a;
+  const cash = (STATE.cashByAcc || {})[a] || 0;
+  const items = [
+    {l:'투자원금',     v:wonM(s.원금||0)+'원'},
+    {l:'총 매입금액',  v:wonM(s.매입||0)+'원'},
+    {l:'총 평가금액',  v:wonM(s.평가||0)+'원'},
+    {l:'예수금(잔고)', v:wonM(cash)+'원', c:'ct'},
+    {l:'수익금(매입)', v:(s.손익매입>=0?'+':'')+wonM(s.손익매입||0)+'원', c:s.손익매입>=0?'up':'dn'},
+    {l:'수익금(원금)', v:(s.손익원금>=0?'+':'')+wonM(s.손익원금||0)+'원', c:s.손익원금>=0?'up':'dn'},
+    {l:'배당 수령',    v:wonM(s.배당||0)+'원'},
+    {l:'수익률(매입)', v:pct(s.율매입||0), c:(s.율매입||0)>=0?'up':'dn'},
+    {l:'수익률(원금)', v:pct(s.율원금||0), c:(s.율원금||0)>=0?'up':'dn'},
+    {l:'손익+배당',    v:((s.손익원금||0)+(s.배당||0)>=0?'+':'')+wonM((s.손익원금||0)+(s.배당||0))+'원', c:'up'},
+  ];
+  document.getElementById('adStats').innerHTML = items.map(i=>
+    `<div class="astat"><div class="aslbl">${i.l}</div><div class="asval ${i.c==='ct'?'':i.c||''}" style="${i.c==='ct'?'color:var(--teal)':''}">${i.v}</div></div>`
+  ).join('');
+
+  // ── 기간별 수익률 테이블 ──────────────────────────────
+  const hasHist = STATE.history && STATE.history.length > 1;
+  const periodEl = document.getElementById('adPeriod');
+  if (hasHist) {
+    const periods = [
+      { label:'일간',  days:1 },
+      { label:'주간',  days:7 },
+      { label:'월간',  days:30 },
+      { label:'3개월', days:90 },
+    ];
+    const rows = periods.map(({label, days}) => {
+      const pd = getPeriodData(a, days);
+      if (!pd) return `<tr><td style="color:var(--text3)">${label}</td><td class="r" style="color:var(--text3)">—</td><td class="r" style="color:var(--text3)">—</td><td class="r" style="color:var(--text3)">—</td></tr>`;
+      const c = pd.ret >= 0 ? 'var(--green)' : 'var(--red)';
+      const sign = pd.ret >= 0 ? '+' : '';
+      return `<tr>
+        <td style="color:var(--text2);font-size:11px">${label}</td>
+        <td class="r" style="color:var(--text3);font-size:10px">${pd.baseDate}</td>
+        <td class="r" style="color:${c};font-family:'DM Mono',monospace;font-size:11px;font-weight:600">${sign}${(pd.ret*100).toFixed(2)}%</td>
+        <td class="r" style="color:${c};font-family:'DM Mono',monospace;font-size:11px">${sign}${wonM(pd.diff)}원</td>
+      </tr>`;
+    }).join('');
+    periodEl.innerHTML = `
+      <div style="font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:7px">기간별 수익률</div>
+      <table style="width:100%;border-collapse:collapse;font-size:11px">
+        <thead><tr>
+          <th style="text-align:left;color:var(--text3);font-size:9px;padding:4px 0;border-bottom:1px solid var(--border)">기간</th>
+          <th style="text-align:right;color:var(--text3);font-size:9px;padding:4px 0;border-bottom:1px solid var(--border)">기준일</th>
+          <th style="text-align:right;color:var(--text3);font-size:9px;padding:4px 0;border-bottom:1px solid var(--border)">수익률</th>
+          <th style="text-align:right;color:var(--text3);font-size:9px;padding:4px 0;border-bottom:1px solid var(--border)">수익금</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+    periodEl.style.display = 'block';
+  } else {
+    periodEl.style.display = 'none';
+  }
+
+  const ah = STATE.stockList.filter(h=>h.b===a&&h.e>0);
+  drawTM(ah, bshort(a)+' 트리맵');
+  hdFilter = a;
+  document.querySelectorAll('#hdPills .pill').forEach(p=>{p.classList.remove('on');if(p.dataset.acc===a)p.classList.add('on');});
+  renderHold();
+  document.getElementById('accDetail').classList.add('show');
+  setTimeout(()=>document.getElementById('accDetail').scrollIntoView({behavior:'smooth',block:'nearest'}),50);
+}
+
+function renderHold() {
+  const q = (document.getElementById('hdSrch').value||'').toLowerCase();
+  const hideZ = document.getElementById('hideZero').checked;
+  let rows = STATE.stockList.filter(h => {
+    if (hideZ && h.q === 0) return false;
+    if (hdFilter !== '전체' && h.b !== hdFilter) return false;
+    if (q && !h.n.toLowerCase().includes(q) && !h.c.toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a,b) => b.e - a.e);
+
+  const sb = document.getElementById('hdSumBar');
+  const show = q || hdFilter !== '전체';
+  sb.style.display = show ? 'flex' : 'none';
+  if (show) {
+    const te  = rows.reduce((s,h)=>s+h.e,   0);
+    const tb  = rows.reduce((s,h)=>s+h.buy,  0);
+    const tp  = rows.reduce((s,h)=>s+h.pl,   0);
+    const td  = rows.reduce((s,h)=>s+h.d,    0);
+    const tq  = rows.reduce((s,h)=>s+h.q,    0);   // 잔고수량 합계
+    const avgBuyPrice = tq > 0 ? tb / tq : 0;       // 평균매입가 = 총매입 / 총수량
+    const avgR = tb > 0 ? (te-tb)/tb : 0;
+
+    document.getElementById('sumCnt').textContent = rows.length+'종목';
+    document.getElementById('sumQty').textContent = tq >= 10 ? tq.toFixed(2) : tq.toFixed(4);
+    document.getElementById('sumAvg').textContent = avgBuyPrice > 0 ? f(Math.round(avgBuyPrice))+'원' : '—';
+    document.getElementById('sumEval').textContent = wonM(te)+'원';
+    document.getElementById('sumBuy').textContent  = wonM(tb)+'원';
+    document.getElementById('sumPl').textContent   = (tp>=0?'+':'')+wonM(tp)+'원';
+    document.getElementById('sumPl').className     = 'sum-val '+(tp>=0?'up':'dn');
+    document.getElementById('sumDiv').textContent  = wonM(td)+'원';
+    document.getElementById('sumRet').textContent  = (avgR>=0?'+':'')+(avgR*100).toFixed(2)+'%';
+    document.getElementById('sumRet').className    = 'sum-val '+(avgR>=0?'up':'dn');
+  }
+
+  // ── 예수금 행: 검색어 없을 때만 표시, 계좌 필터에 해당하는 것만 ──
+  const cashRows = q ? [] : Object.entries(STATE.cashByAcc || {})
+    .filter(([b]) => hdFilter === '전체' || b === hdFilter)
+    .filter(([, v]) => v > 0);
+
+  const cashHtml = cashRows.map(([b, v]) => `<tr style="opacity:.7">
+    <td><span style="font-weight:500;font-size:12px;color:var(--teal)">예수금</span><span style="font-size:9px;color:var(--text3);margin-left:4px">CASH</span></td>
+    <td><span class="badge ${bcls(b)}">${bshort(b)}</span></td>
+    <td class="r" style="color:var(--text2)">—</td>
+    <td class="r">—</td>
+    <td class="r" style="color:var(--teal)">${wonM(v)}원</td>
+    <td class="r" style="color:var(--text2)">—</td>
+    <td class="r">—</td>
+    <td class="r">—</td>
+    <td class="r">—</td>
+  </tr>`).join('');
+
+  document.getElementById('hdBody').innerHTML = rows.map(h => {
+    const up = h.r >= 0, rc = up?'var(--green)':'var(--red)';
+    const bw = Math.min(Math.abs(h.r*100)/2, 100);
+    return `<tr>
+      <td><span style="font-weight:500;font-size:12px">${h.n}</span>${h.c?`<span style="font-size:9px;color:var(--text3);margin-left:4px">${h.c}</span>`:''}</td>
+      <td><span class="badge ${bcls(h.b)}">${bshort(h.b)}</span></td>
+      <td class="r" style="color:var(--text2)">${h.q>0?(h.q>=10?h.q.toFixed(2):h.q.toFixed(4)):'0'}</td>
+      <td class="r">${h.p>0?f(h.p):'—'}</td>
+      <td class="r">${h.e>0?wonM(h.e)+'원':'—'}</td>
+      <td class="r" style="color:var(--text2)">${h.buy>0?wonM(h.buy)+'원':'—'}</td>
+      <td class="r" style="color:${rc}">${h.pl!==0?(h.pl>=0?'+':'')+wonM(h.pl)+'원':'—'}</td>
+      <td class="r"><div class="rbar"><div class="rbg"><div class="rfi" style="width:${bw}%;background:${rc}"></div></div><span style="color:${rc};font-family:'DM Mono',monospace;font-size:10px;min-width:55px;text-align:right">${h.e>0?(up?'+':'')+(h.r*100).toFixed(2)+'%':'—'}</span></div></td>
+      <td class="r" style="color:var(--gold)">${h.d>0?wonM(h.d)+'원':'—'}</td>
+    </tr>`;
+  }).join('') + cashHtml;
+}
+
+// ═══════════════════════════════════════════════════════════
+// DIVIDEND PAGE
+// ═══════════════════════════════════════════════════════════
+function renderDividendPage() {
+  // KPIs from divSummary
+  const totalDiv = Object.values(STATE.divSummary||{}).reduce((s,v)=>s+v.total,0);
+  document.getElementById('dvTotal').textContent = wonM(totalDiv);
+
+  // Year totals from divMonthly
+  const yrTotals = {};
+  Object.entries(STATE.divMonthly||{}).forEach(([ym,bm]) => {
+    const y = ym.slice(0,4);
+    yrTotals[y] = (yrTotals[y]||0) + Object.values(bm).reduce((s,v)=>s+v,0);
+  });
+  document.getElementById('dv2025').textContent = wonM(yrTotals['2025']||0);
+  document.getElementById('dv2024').textContent = wonM(yrTotals['2024']||0);
+  document.getElementById('dv2026').textContent = wonM(yrTotals['2026']||0);
+
+  // Pills
+  buildDvPills();
+  buildDivToggles();
+  buildDivChart();
+
+  // Top stocks bar chart
+  renderDivStkChart();
+
+  // Donut by broker
+  renderDivBrDonut();
+
+  renderDivTbl();
+}
+
+function buildDvPills() {
+  const pp = document.getElementById('dvPills'); pp.innerHTML = '';
+  const brokers = ['전체', ...DB_LIST];
+  brokers.forEach(b => {
+    const btn = document.createElement('button');
+    btn.className = 'pill' + (b==='전체'?' on':'');
+    btn.textContent = b==='전체'?'전체':bshort(b);
+    btn.dataset.acc = b;
+    btn.onclick = () => {
+      dvBkFilter = b;
+      document.querySelectorAll('#dvPills .pill').forEach(p=>p.classList.remove('on'));
+      btn.classList.add('on');
+      renderDivTbl();
+    };
+    pp.appendChild(btn);
+  });
+}
+
+function buildDivToggles() {
+  const row = document.getElementById('divToggles'); row.innerHTML = '';
+  dvOn = new Set(DB_LIST);
+  DB_LIST.forEach(b => {
+    const btn = document.createElement('button'); btn.className='dtog on';
+    btn.innerHTML = `<span class="dot" style="background:${DC[b]}"></span>${bshort(b)}`;
+    btn.onclick = () => {
+      if (dvOn.has(b)) { if(dvOn.size>1){dvOn.delete(b);btn.classList.remove('on');} }
+      else { dvOn.add(b); btn.classList.add('on'); }
+      buildDivChart();
+    };
+    row.appendChild(btn);
+  });
+}
+
+function buildDivChart() {
+  const active = DB_LIST.filter(b => dvOn.has(b));
+  const dm = STATE.divMonthly || {};
+  let labels, ds;
+
+  if (dvView === 'yr') {
+    const yrMap = {};
+    Object.entries(dm).forEach(([ym,bm]) => {
+      const y = ym.slice(0,4);
+      if (!yrMap[y]) yrMap[y] = {};
+      Object.entries(bm).forEach(([b,v]) => { yrMap[y][b] = (yrMap[y][b]||0)+v; });
+    });
+    labels = Object.keys(yrMap).sort();
+    ds = active.map(b => ({label:b,data:labels.map(y=>yrMap[y]?.[b]||0),backgroundColor:DC[b]+'99',borderColor:DC[b],borderWidth:1,borderRadius:4,stack:'s'}));
+  } else if (dvView === 'mo') {
+    labels = Object.keys(dm).sort().filter(k=>k>='2022-09');
+    ds = active.map(b => ({label:b,data:labels.map(ym=>dm[ym]?.[b]||0),backgroundColor:DC[b]+'99',borderColor:DC[b],borderWidth:1,borderRadius:3,stack:'s'}));
+  } else if (dvView === 'qr') {
+    const qMap = {};
+    Object.entries(dm).forEach(([ym,bm]) => {
+      const y=ym.slice(0,4), mo=parseInt(ym.slice(5));
+      const qk = `${y}Q${Math.ceil(mo/3)}`;
+      if (!qMap[qk]) qMap[qk] = {};
+      Object.entries(bm).forEach(([b,v]) => { qMap[qk][b]=(qMap[qk][b]||0)+v; });
+    });
+    labels = Object.keys(qMap).sort().filter(k=>k>='2022Q');
+    ds = active.map(b => ({label:b,data:labels.map(qk=>qMap[qk]?.[b]||0),backgroundColor:DC[b]+'99',borderColor:DC[b],borderWidth:1,borderRadius:3,stack:'s'}));
+  } else { // cum
+    const allMo = Object.keys(dm).sort().filter(k=>k>='2022-09');
+    labels = allMo;
+    const cum = {}; DB_LIST.forEach(b=>cum[b]=0);
+    const cumData = allMo.map(ym => {
+      Object.entries(dm[ym]||{}).forEach(([b,v])=>{cum[b]=(cum[b]||0)+v;});
+      return {...cum};
+    });
+    ds = active.map(b => ({label:b,data:cumData.map(d=>d[b]||0),borderColor:DC[b],backgroundColor:'transparent',tension:.35,borderWidth:2,pointRadius:0,fill:false}));
+    destroyChart('cDivMain');
+    charts['cDivMain'] = new Chart(document.getElementById('cDivMain'), {type:'line',data:{labels:labels.map(k=>k.slice(2)),datasets:ds},options:{...CB,interaction:{mode:'index',intersect:false},scales:{
+      x:{grid:{color:gc},ticks:{maxTicksLimit:16,font:{size:8.5},color:'#464f6e'},border:{display:false}},
+      y:{grid:{color:gc},ticks:{callback:v=>Math.round(v/10000)+'만',font:{size:8.5},color:'#464f6e'},border:{display:false}}
+    },plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,callbacks:{label:c=>` ${bshort(c.dataset.label)}: ${Math.round(c.raw/10000).toLocaleString()}만원`}}}}});
+    return;
+  }
+
+  destroyChart('cDivMain');
+  charts['cDivMain'] = new Chart(document.getElementById('cDivMain'), {type:'bar',data:{labels,datasets:ds},options:{...CB,scales:{
+    x:{grid:{display:false},ticks:{font:{size:dvView==='yr'?10:8.5},color:'#464f6e',maxTicksLimit:20},border:{display:false},stacked:true},
+    y:{grid:{color:gc},ticks:{callback:v=>Math.round(v/10000)+'만',font:{size:8.5},color:'#464f6e'},border:{display:false},stacked:true}
+  },plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,callbacks:{label:c=>c.raw>0?` ${bshort(c.dataset.label)}: ${Math.round(c.raw/10000).toLocaleString()}만원`:'',footer:items=>`합계: ${Math.round(items.reduce((a,c)=>a+c.raw,0)/10000).toLocaleString()}만원`}}}}});
+}
+
+function setDivView(v, btn) {
+  dvView = v;
+  document.querySelectorAll('#page-dv .tgrp button').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on'); buildDivChart();
+}
+
+function renderDivStkChart() {
+  // Use divSummary for accurate stock-level totals
+  const ds = STATE.divSummary || {};
+  const sorted = Object.entries(ds).sort((a,b)=>b[1].total-a[1].total).slice(0,15);
+  destroyChart('cDivStk');
+  charts['cDivStk'] = new Chart(document.getElementById('cDivStk'), {type:'bar',data:{
+    labels:sorted.map(d=>d[0].length>24?d[0].slice(0,22)+'…':d[0]),
+    datasets:[{data:sorted.map(d=>d[1].total),backgroundColor:CLRS,borderRadius:4}]
+  },options:{...CB,indexAxis:'y',scales:{
+    x:{grid:{color:gc},ticks:{callback:v=>Math.round(v/10000)+'만',font:{size:8.5},color:'#464f6e'},border:{display:false}},
+    y:{grid:{display:false},ticks:{font:{size:9.5},color:'#818aaa'},border:{display:false}}
+  },plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${Math.round(c.raw/10000).toLocaleString()}만원`}}}}});
+}
+
+function renderDivBrDonut() {
+  // Aggregate by broker from divSummary
+  const byBroker = {};
+  Object.values(STATE.divSummary||{}).forEach(v => {
+    Object.entries(v.byBroker||{}).forEach(([b,amt]) => { byBroker[b]=(byBroker[b]||0)+amt; });
+  });
+  const items = DB_LIST.filter(b=>byBroker[b]>0).map(b=>({l:bshort(b),v:byBroker[b],b}));
+  const total = items.reduce((s,i)=>s+i.v,0);
+  destroyChart('cDivBr');
+  charts['cDivBr'] = new Chart(document.getElementById('cDivBr'), {type:'doughnut',data:{
+    labels:items.map(i=>i.l),
+    datasets:[{data:items.map(i=>i.v),backgroundColor:items.map(i=>DC[i.b]),borderWidth:2,borderColor:'#111318'}]
+  },options:{...CB,cutout:'56%',plugins:{
+    legend:{display:true,position:'right',labels:{color:'#e2e6f3',font:{size:11},boxWidth:8,padding:8,generateLabels:(chart)=>{
+      const ds=chart.data.datasets[0];
+      return chart.data.labels.map((label,i)=>({text:`${label}  ${Math.round(ds.data[i]/10000)}만`,fillStyle:ds.backgroundColor[i],strokeStyle:ds.backgroundColor[i],fontColor:'#e2e6f3',lineWidth:0,index:i}));
+    }}},
+    tooltip:{callbacks:{label:c=>`${c.label}: ${Math.round(c.raw/10000)}만원 (${(c.raw/total*100).toFixed(1)}%)`}}
+  }}});
+}
+
+function renderDivTbl() {
+  const q = (document.getElementById('dvSrch').value||'').toLowerCase();
+  document.getElementById('dvBody').innerHTML = [...STATE.dividend]
+    .sort((a,b)=>b.d.localeCompare(a.d))
+    .filter(r => {
+      if (dvBkFilter !== '전체' && r.b !== dvBkFilter) return false;
+      if (q && !r.n.toLowerCase().includes(q) && !r.b.toLowerCase().includes(q)) return false;
+      return true;
+    })
+    .map(r => `<tr>
+      <td style="font-family:'DM Mono',monospace;color:var(--text2);font-size:11px">${r.d}</td>
+      <td style="font-size:11.5px">${r.n.length>34?r.n.slice(0,32)+'…':r.n}</td>
+      <td><span class="badge ${bcls(r.b)}">${bshort(r.b)}</span></td>
+      <td class="r">${r.usd!=null?'$'+r.usd.toFixed(4):'—'}</td>
+      <td class="r">${r.krw!=null?f(r.krw)+'원':'—'}</td>
+      <td class="r" style="color:var(--gold)">${f(Math.round(r.w))}원</td>
+    </tr>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════════
+// INVEST PAGE
+// ═══════════════════════════════════════════════════════════
+function renderInvestPage() {
+  const inv = STATE.investMoney;
+  const ivIn = inv.filter(r=>r.a>0).reduce((s,r)=>s+r.a,0);
+  const ivOut = Math.abs(inv.filter(r=>r.a<0).reduce((s,r)=>s+r.a,0));
+  const ivNet = ivIn - ivOut;
+  document.getElementById('ivTotalKpi').textContent = wonM(ivIn);
+  document.getElementById('ivOutKpi').textContent = '-'+wonM(ivOut);
+  document.getElementById('ivNetKpi').textContent = wonM(ivNet);
+  document.getElementById('ivCntKpi').textContent = inv.length;
+
+  // Yearly bars
+  const yrNet = {};
+  inv.forEach(r=>{ const y=r.d.slice(0,4); yrNet[y]=(yrNet[y]||0)+r.a; });
+  const yrKeys = Object.keys(yrNet).sort();
+  const yrMax = Math.max(...yrKeys.map(y=>Math.abs(yrNet[y])));
+  const yrClr = {'2022':'#464f6e','2023':'#1ec97a','2024':'#4f8fff','2025':'#a78bfa','2026':'#f0b429'};
+  document.getElementById('yrInvBars').innerHTML = yrKeys.map(y => {
+    const v=yrNet[y],abs=Math.abs(v),w=Math.round(abs/yrMax*100);
+    const c=v>=0?yrClr[y]||'#4f8fff':'#f55050';
+    return `<div class="ibar-row"><div class="ibar-lbl">${y}</div><div class="ibar-bg"><div class="ibar-fi" style="width:${w}%;background:${c}">${wonM(v)}</div></div><div class="ibar-val" style="color:${c}">${v>=0?'+':''}${wonM(v)}원</div></div>`;
+  }).join('');
+
+  // Donut by broker
+  const netByBk = {};
+  inv.forEach(r=>{ netByBk[r.b]=(netByBk[r.b]||0)+r.a; });
+  const dntData = IBNames.map(b=>Math.max(netByBk[b]||0,0));
+  destroyChart('cInvDnt');
+  charts['cInvDnt'] = new Chart(document.getElementById('cInvDnt'), {type:'doughnut',data:{
+    labels:IBNames,datasets:[{data:dntData,backgroundColor:IBNames.map(b=>IClrs[b]),borderWidth:2,borderColor:'#111318'}]
+  },options:{...CB,cutout:'61%',plugins:{
+    legend:{display:true,position:'right',labels:{
+      color:'#e2e6f3',font:{size:9.5},boxWidth:6,padding:5,
+      generateLabels:(chart)=>{
+        const ds=chart.data.datasets[0];
+        return chart.data.labels.map((label,i)=>({
+          text:label,fillStyle:ds.backgroundColor[i],strokeStyle:ds.backgroundColor[i],
+          fontColor:'#e2e6f3',lineWidth:0,index:i
+        }));
+      }
+    }},
+    tooltip:{callbacks:{label:c=>`${c.label}: ${wonM(c.raw)}원`}}
+  }}});
+
+  // Monthly stacked (입금 + 출금)
+  const imoInMap = {}, imoOutMap = {};
+  inv.forEach(r=>{
+    const ym=r.d.slice(0,7);
+    if (r.a > 0) { if(!imoInMap[ym])imoInMap[ym]={}; imoInMap[ym][r.b]=(imoInMap[ym][r.b]||0)+r.a; }
+    else { if(!imoOutMap[ym])imoOutMap[ym]={}; imoOutMap[ym][r.b]=(imoOutMap[ym][r.b]||0)+Math.abs(r.a); }
+  });
+  const imoKeys = [...new Set([...Object.keys(imoInMap),...Object.keys(imoOutMap)])].sort();
+
+  const invLeg = document.getElementById('invLeg'); invLeg.innerHTML = '';
+  IBNames.forEach(b => { invLeg.innerHTML += `<span class="li"><span class="ld" style="background:${IClrs[b]}"></span>${b}</span>`; });
+  invLeg.innerHTML += `<span class="li"><span class="ld" style="background:rgba(245,80,80,0.6)"></span>출금</span>`;
+
+  // Datasets: 입금 per broker (stacked) + 출금 (dashed outline)
+  const inDs = IBNames.map(b => ({label:b,data:imoKeys.map(ym=>imoInMap[ym]?.[b]||0),backgroundColor:IClrs[b]+'95',borderRadius:3,stack:'in'}));
+  const outTotal = imoKeys.map(ym => Object.values(imoOutMap[ym]||{}).reduce((s,v)=>s+v,0));
+  const outDs = {label:'출금',data:outTotal,backgroundColor:'rgba(245,80,80,0.5)',borderRadius:3,stack:'out'};
+
+  destroyChart('cInvMo');
+  charts['cInvMo'] = new Chart(document.getElementById('cInvMo'), {type:'bar',data:{labels:imoKeys.map(k=>k.slice(2)),datasets:[...inDs,outDs]},options:{...CB,scales:{
+    x:{grid:{display:false},ticks:{maxTicksLimit:16,font:{size:8.5},color:'#464f6e'},border:{display:false},stacked:false},
+    y:{grid:{color:gc},ticks:{callback:v=>Math.round(v/10000)+'만',font:{size:8.5},color:'#464f6e'},border:{display:false},stacked:true}
+  },plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,callbacks:{label:c=>c.raw>0?` ${c.dataset.label}: ${wonM(c.raw)}원`:'',footer:items=>{const inT=items.filter(c=>c.dataset.stack==='in').reduce((a,c)=>a+c.raw,0);const outT=items.find(c=>c.dataset.label==='출금')?.raw||0;return `입금합계: ${wonM(inT)}원  |  출금: ${wonM(outT)}원`;}}}}}});
+
+  // Cumulative per broker
+  const allMo = [...new Set(inv.map(r=>r.d.slice(0,7)))].sort();
+  const cumBk = {}; IBNames.forEach(b=>cumBk[b]=0);
+  const cumArr = allMo.map(ym => {
+    inv.filter(r=>r.d.slice(0,7)===ym).forEach(r=>{ cumBk[r.b]=(cumBk[r.b]||0)+r.a; });
+    return {...cumBk};
+  });
+  const invAccLeg = document.getElementById('invAccLeg'); invAccLeg.innerHTML='';
+  IBNames.forEach(b=>{ invAccLeg.innerHTML+=`<span class="li"><span class="ld" style="background:${IClrs[b]}"></span>${b}</span>`; });
+  destroyChart('cInvAcc');
+  charts['cInvAcc'] = new Chart(document.getElementById('cInvAcc'), {type:'line',data:{labels:allMo.map(k=>k.slice(2)),datasets:IBNames.map(b=>({label:b,data:cumArr.map(d=>d[b]),borderColor:IClrs[b],backgroundColor:'transparent',tension:.35,borderWidth:1.5,pointRadius:0}))},options:{...CB,interaction:{mode:'index',intersect:false},scales:{
+    x:{grid:{color:gc},ticks:{maxTicksLimit:16,font:{size:8.5},color:'#464f6e'},border:{display:false}},
+    y:{grid:{color:gc},ticks:{callback:v=>wonM(v)+'원',font:{size:8.5},color:'#464f6e'},border:{display:false}}
+  },plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,callbacks:{label:c=>` ${c.dataset.label}: ${wonM(c.raw)}원`}}}}});
+
+  // Pills
+  const ivPP = document.getElementById('ivPills'); ivPP.innerHTML='';
+  ['전체','KB증권','키움증권','토스증권','카카오페이증권'].forEach(b=>{
+    const btn=document.createElement('button'); btn.className='pill'+(b==='전체'?' on':''); btn.textContent=b;
+    btn.onclick=()=>{ ivBkFilter=b; document.querySelectorAll('#ivPills .pill').forEach(p=>p.classList.remove('on')); btn.classList.add('on'); renderInvTbl(); };
+    ivPP.appendChild(btn);
+  });
+
+  renderInvTbl();
+}
+
+function renderInvTbl() {
+  const q = (document.getElementById('ivSrch').value||'').toLowerCase();
+  const hideNeg = document.getElementById('hideNeg').checked;
+  document.getElementById('ivBody').innerHTML = [...STATE.investMoney]
+    .sort((a,b)=>b.d.localeCompare(a.d))
+    .filter(r=>{
+      if (hideNeg && r.a<0) return false;
+      if (ivBkFilter!=='전체' && r.b!==ivBkFilter) return false;
+      if (q && !(r.b+r.p+r.n).toLowerCase().includes(q)) return false;
+      return true;
+    })
+    .map(r=>{
+      const pp=r.p==='연금저축'?'bp':r.p==='퇴직연금'?'bo':r.p==='국내투자'?'bg':'bt';
+      const clr=r.a>=0?'var(--green)':'var(--red)';
+      return `<tr>
+        <td style="font-family:'DM Mono',monospace;color:var(--text2);font-size:11px">${r.d}</td>
+        <td><span class="badge ${bcls(r.b+' 해외투자')}">${r.b}</span></td>
+        <td><span class="badge ${pp}">${r.p}</span></td>
+        <td class="r" style="color:${clr}">${r.a>=0?'+':''}${f(r.a)}</td>
+        <td style="color:var(--text3);font-size:10.5px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.n||'—'}</td>
+      </tr>`;
+    }).join('');
+}
+
+// ═══════════════════════════════════════════════════════════
+// INIT — Auto-load Google Sheets on startup
+// ═══════════════════════════════════════════════════════════
+loadGS();
+// Auto-refresh every 5 minutes
+setInterval(loadGS, 300000);
+</script>
+</body>
+</html>
